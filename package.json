@@ -1,0 +1,14 @@
+{
+  "name": "forensic-security",
+  "version": "1.0.0",
+  "description": "Blockchain-based Forensic Evidence Management System",
+  "main": "truffle-config.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "migrate": "truffle migrate",
+    "compile": "truffle compile"
+  },
+  "dependencies": {
+    "truffle": "^5.11.5"
+  }
+}

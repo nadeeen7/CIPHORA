@@ -1,0 +1,131 @@
+{% extends 'base.html' %}
+
+{% block title %}Manage Staff{% endblock %}
+
+{% block nav_items %}
+<li class="nav-item"><a class="nav-link" href="{{ url_for('hospital.dashboard') }}">Dashboard</a></li>
+<li class="nav-item"><a class="nav-link active" href="{{ url_for('hospital.manage_staff') }}">Manage Staff</a></li>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4 align-items-center">
+    <div class="col">
+        <h2 class="fw-bold"><i class="fas fa-users me-2 text-success"></i> Manage Staff & Labs</h2>
+        <p class="text-muted">Register doctors and forensic labs under your hospital</p>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Add Doctor -->
+    <div class="col-md-6 mb-4">
+        <div class="card border-success border-top border-3 h-100">
+            <div class="card-header bg-transparent">
+                <h5 class="mb-0"><i class="fas fa-user-md me-2 text-success"></i> Register Doctor</h5>
+            </div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('hospital.add_doctor') }}">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Full Name</label>
+                        <input type="text" class="form-control" name="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Specialization</label>
+                        <input type="text" class="form-control" name="specialization" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Phone</label>
+                        <input type="text" class="form-control" name="phone_no">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Username</label>
+                        <input type="text" class="form-control" name="username" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Password</label>
+                        <input type="password" class="form-control" name="password" required minlength="6">
+                    </div>
+                    <button type="submit" class="btn btn-success w-100">
+                        <i class="fas fa-plus me-1"></i> Add Doctor
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Lab -->
+    <div class="col-md-6 mb-4">
+        <div class="card border-info border-top border-3 h-100">
+            <div class="card-header bg-transparent">
+                <h5 class="mb-0"><i class="fas fa-flask me-2 text-info"></i> Register Forensic Lab</h5>
+            </div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('hospital.add_lab') }}">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Lab Name</label>
+                        <input type="text" class="form-control" name="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Place</label>
+                        <input type="text" class="form-control" name="place" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Phone</label>
+                        <input type="text" class="form-control" name="phone_no">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Username</label>
+                        <input type="text" class="form-control" name="username" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Password</label>
+                        <input type="password" class="form-control" name="password" required minlength="6">
+                    </div>
+                    <button type="submit" class="btn btn-info text-white w-100">
+                        <i class="fas fa-plus me-1"></i> Add Lab
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Existing Doctors -->
+<div class="card mb-4">
+    <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+        <h5 class="mb-0"><i class="fas fa-user-md me-2 text-success"></i> Registered Doctors</h5>
+        <span class="badge bg-success rounded-pill">{{ doctors|length }}</span>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+            <thead class="table-light"><tr><th>Name</th><th>Specialization</th><th>Phone</th></tr></thead>
+            <tbody>
+                {% for d in doctors %}
+                <tr><td>Dr. {{ d.name }}</td><td>{{ d.specialization }}</td><td>{{ d.phone_no }}</td></tr>
+                {% else %}
+                <tr><td colspan="3" class="text-center text-muted p-3">No doctors registered yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Existing Labs -->
+<div class="card">
+    <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+        <h5 class="mb-0"><i class="fas fa-flask me-2 text-info"></i> Registered Labs</h5>
+        <span class="badge bg-info rounded-pill">{{ labs|length }}</span>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+            <thead class="table-light"><tr><th>Name</th><th>Place</th><th>Phone</th></tr></thead>
+            <tbody>
+                {% for l in labs %}
+                <tr><td>{{ l.name }}</td><td>{{ l.place }}</td><td>{{ l.phone_no }}</td></tr>
+                {% else %}
+                <tr><td colspan="3" class="text-center text-muted p-3">No labs registered yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

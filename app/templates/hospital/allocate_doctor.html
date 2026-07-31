@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+
+{% block title %}Allocate Doctor{% endblock %}
+
+{% block nav_items %}
+<li class="nav-item"><a class="nav-link" href="{{ url_for('hospital.dashboard') }}">Dashboard</a></li>
+<li class="nav-item"><a class="nav-link" href="{{ url_for('hospital.manage_staff') }}">Manage Staff</a></li>
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-7">
+        <nav aria-label="breadcrumb" class="mb-4">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('hospital.dashboard') }}">Dashboard</a></li>
+                <li class="breadcrumb-item active">Allocate Doctor</li>
+            </ol>
+        </nav>
+
+        <div class="card">
+            <div class="card-header bg-success text-white">
+                <h5 class="mb-0"><i class="fas fa-user-md me-2"></i> Allocate Doctor to Report</h5>
+            </div>
+            <div class="card-body p-4">
+                <div class="alert alert-secondary mb-4">
+                    <i class="fas fa-file-medical me-2"></i>
+                    Allocating doctor for Report ID: <strong>#{{ report.report_id }}</strong> (FIR: {{ report.fir_no }})
+                </div>
+
+                {% if doctors %}
+                <form method="POST">
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">Select Doctor</label>
+                        <select class="form-select form-select-lg" name="doctor_id" required>
+                            <option value="">Choose a doctor...</option>
+                            {% for doc in doctors %}
+                            <option value="{{ doc.doctor_id }}">Dr. {{ doc.name }} — {{ doc.specialization }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-success w-100 py-2 fw-bold">
+                        <i class="fas fa-check me-2"></i> Assign Doctor
+                    </button>
+                </form>
+                {% else %}
+                <div class="text-center py-4 text-muted">
+                    <i class="fas fa-exclamation-triangle fa-3x mb-3 text-warning opacity-50"></i>
+                    <p class="mb-3">No doctors registered under your hospital.</p>
+                    <a href="{{ url_for('hospital.manage_staff') }}" class="btn btn-outline-success">Add a Doctor</a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

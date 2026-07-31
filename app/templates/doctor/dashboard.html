@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+
+{% block title %}Doctor Dashboard{% endblock %}
+
+{% block nav_items %}
+<li class="nav-item"><a class="nav-link active" href="{{ url_for('doctor.dashboard') }}">My Reports</a></li>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4 align-items-center">
+    <div class="col">
+        <h2 class="fw-bold"><i class="fas fa-user-md me-2 text-primary"></i> Doctor Dashboard</h2>
+        <p class="text-muted">Review and verify forensic reports assigned to you</p>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+        <h5 class="mb-0"><i class="fas fa-file-medical me-2 text-primary"></i> Allocated Reports</h5>
+        <span class="badge bg-secondary rounded-pill">{{ allocated|length }}</span>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Report ID</th>
+                        <th>FIR No</th>
+                        <th>File</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in allocated %}
+                    <tr>
+                        <td>#{{ r.report_id }}</td>
+                        <td><strong>{{ r.fir_no }}</strong></td>
+                        <td><i class="fas fa-file-pdf text-danger me-1"></i>{{ r.file_name }}</td>
+                        <td>
+                            {% if r.status == 'pending' %}
+                                <span class="badge bg-warning text-dark"><i class="fas fa-clock me-1"></i>Pending</span>
+                            {% elif r.status == 'verified' %}
+                                <span class="badge bg-success"><i class="fas fa-check me-1"></i>Verified</span>
+                            {% elif r.status == 'rejected' %}
+                                <span class="badge bg-danger"><i class="fas fa-times me-1"></i>Rejected</span>
+                            {% else %}
+                                <span class="badge bg-secondary">{{ r.status }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if r.status == 'pending' %}
+                            <a href="{{ url_for('doctor.verify', allocated_id=r.allocated_report_id, report_id=r.report_id) }}" class="btn btn-sm btn-primary">
+                                <i class="fas fa-eye me-1"></i> Review
+                            </a>
+                            {% else %}
+                            <span class="text-muted small">Completed</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" class="text-center py-5 text-muted">
+                            <i class="fas fa-clipboard-check fa-3x mb-3 opacity-25"></i><br>
+                            No reports assigned to you yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
