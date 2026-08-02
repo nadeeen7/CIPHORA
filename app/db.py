@@ -46,9 +46,11 @@ class DBConnection:
                 
             if commit:
                 conn.commit()
-                # Return the last inserted id for inserts
+                # Return the last inserted id for inserts, or rowcount / True for updates and deletes
                 if query.strip().upper().startswith("INSERT"):
                     result = cursor.lastrowid
+                elif result is None:
+                    result = cursor.rowcount if (cursor.rowcount is not None and cursor.rowcount >= 0) else True
                     
             return result
         except mysql.connector.Error as err:

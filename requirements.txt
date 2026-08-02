@@ -3,3 +3,7 @@ mysql-connector-python==9.0.0
 web3==6.20.0
 python-dotenv==1.0.1
 Werkzeug==3.0.3
+PyJWT==2.8.0
+Flask-Cors==4.0.0
+bcrypt==4.1.2
+Flask-Limiter==3.8.0
