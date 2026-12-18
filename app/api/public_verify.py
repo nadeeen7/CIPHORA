@@ -11,6 +11,7 @@ Enforces strict PII redaction, decoupled verification modes, and rate limiting.
 import os
 import re
 import logging
+from datetime import datetime, timezone
 from flask import Blueprint, request, jsonify, make_response, current_app
 
 from app.database import db_session
@@ -27,6 +28,7 @@ from app.services.public_verification import (
 )
 from app.services.judicial_certificate import generate_judicial_certificate_pdf
 from app.services.rate_limiter import check_rate_limit, parse_rate_limit
+from app.blockchain import BlockchainHelper
 from app.config import Config
 
 public_verify_api = Blueprint('public_verify', __name__)
@@ -53,6 +55,36 @@ def _get_upload_rate_limit() -> int:
 # ===========================================================================
 # Endpoints
 # ===========================================================================
+
+@public_verify_api.route('/ledger-status', methods=['GET'])
+def get_public_ledger_status():
+    """
+    Returns read-only blockchain ledger reachability and IST sync timestamp
+    without exposing internal RPC URLs, contract details, or credentials.
+    """
+    allowed, retry_after = _check_rate_limit('ledger_status', _get_lookup_rate_limit())
+    if not allowed:
+        resp = jsonify({
+            'error': 'Public ledger status rate limit exceeded. Please retry later.',
+            'error_code': 'RATE_LIMIT_EXCEEDED'
+        })
+        resp.headers['Retry-After'] = str(retry_after)
+        return resp, 429
+
+    connected = False
+    try:
+        bc = BlockchainHelper()
+        details = bc.get_health_details(use_cache=True)
+        connected = bool(details.get('connected'))
+    except Exception:
+        connected = False
+
+    return jsonify({
+        'connected': connected,
+        'status': 'online' if connected else 'offline',
+        'checked_at_utc': datetime.now(timezone.utc).isoformat()
+    }), 200
+
 
 @public_verify_api.route('/dossiers/<path:dossier_number>/verify', methods=['GET'])
 @public_verify_api.route('/verify/reference/<path:dossier_number>', methods=['GET'])
