@@ -1749,6 +1749,287 @@ export default function JudicialVerifyPage() {
     </div>
   );
 
+  const lookupMethodMeta: Record<
+    'reference' | 'upload' | 'qr',
+    { label: string; hint: string }
+  > = {
+    reference: {
+      label: 'Dossier or public reference number',
+      hint: 'Printed on the dossier cover sheet (DOS-...) or embedded in its public QR identifier (CQRF....).',
+    },
+    upload: {
+      label: 'Signed court dossier PDF',
+      hint: 'PDF only, up to 20 MB. Verification compares the embedded manifest and exhibit digest.',
+    },
+    qr: {
+      label: 'QR code text or verification link',
+      hint: 'Paste the scanned QR text, or upload a QR image / scan directly using your camera.',
+    },
+  };
+
+  const renderLookupForm = (compactDrawer: boolean) => (
+    <div
+      className={`w-full rounded-[14px] bg-[#111113] border ${
+        compactDrawer ? 'border-[#2B2B34] p-6 space-y-5' : 'border-[#232329] p-6 md:p-7 space-y-5'
+      }`}
+    >
+      {compactDrawer ? (
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[15px] font-semibold text-[#F5F5F5]">
+            Check another court dossier
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setIsFormOpen(false);
+              setFormValidationMsg(null);
+              requestAnimationFrame(() => verifyAnotherBtnRef.current?.focus());
+            }}
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center text-[13.5px] font-medium text-[#D4D4D8] hover:text-[#F5F5F5] hover:underline underline-offset-4 cursor-pointer rounded-[4px] px-1 py-0.5"
+          >
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-1">
+          <h2 className="text-[17px] font-semibold text-[#F5F5F5] tracking-[-0.01em]">
+            Verify a dossier record
+          </h2>
+          <p className="text-[13.5px] text-[#A3A3A3]">
+            Choose a verification method and submit the dossier reference, PDF document, or QR payload.
+          </p>
+        </div>
+      )}
+
+      <form onSubmit={handleFormSubmit} className="space-y-4">
+        {/* Row 1: Method selector (3 equal-width separate buttons, never squished beside the input) */}
+        <div className={compactDrawer ? 'max-w-[500px]' : 'w-full'}>
+          <div
+            role="tablist"
+            aria-label="Verification method"
+            className="grid grid-cols-3 gap-2.5 w-full"
+          >
+            {(
+              [
+                { id: 'reference', label: 'Docket reference' },
+                { id: 'upload', label: 'PDF file' },
+                { id: 'qr', label: 'QR code' },
+              ] as const
+            ).map((m) => {
+              const isSelected = activeTab === m.id;
+              return (
+                <button
+                  key={m.id}
+                  ref={(el) => {
+                    tabRefs.current[m.id] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  tabIndex={isSelected ? 0 : -1}
+                  onKeyDown={(e) => handleMethodKeyDown(e, m.id)}
+                  onClick={() => {
+                    setActiveTab(m.id);
+                    setFormValidationMsg(null);
+                  }}
+                  className={`min-w-0 h-11 sm:h-12 px-2 sm:px-4 rounded-[10px] border text-[13px] sm:text-[14px] font-semibold leading-[1.15] min-[440px]:whitespace-nowrap inline-flex items-center justify-center text-center transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#F5C542]/10 border-[#F5C542] text-[#F5C542]'
+                      : 'bg-[#0B0B0D] border-[#2E2E36] text-[#E4E4E7] hover:bg-white/[0.04]'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Row 2: Active method label + input + single solid gold Verify button */}
+        <div className="space-y-2">
+          <label
+            htmlFor={
+              activeTab === 'reference'
+                ? 'dossier-reference-input'
+                : activeTab === 'upload'
+                  ? 'pdf-upload'
+                  : 'qr-code-input'
+            }
+            className="block text-[13px] font-medium text-[#D4D4D8]"
+          >
+            {lookupMethodMeta[activeTab].label}
+          </label>
+
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="w-full sm:flex-1 min-w-0">
+              {activeTab === 'reference' && (
+                <input
+                  ref={docketInputRef}
+                  id="dossier-reference-input"
+                  type="text"
+                  aria-label="Docket reference"
+                  value={dossierInput}
+                  onChange={(e) => setDossierInput(e.target.value)}
+                  placeholder="e.g. DOS-20261218-C50-8E36FED0"
+                  className="w-full h-12 px-3.5 rounded-[10px] bg-[#0B0B0D] border border-[#2E2E36] text-[15px] font-mono uppercase text-[#F5F5F5] placeholder:font-sans placeholder:text-[13.5px] sm:placeholder:text-[15px] placeholder:normal-case placeholder:tracking-normal placeholder:text-[#9A9AA4] focus-visible:border-[#F5C542]"
+                />
+              )}
+
+              {activeTab === 'upload' && (
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragActive(true);
+                  }}
+                  onDragLeave={() => setDragActive(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragActive(false);
+                    const dropped = e.dataTransfer.files?.[0];
+                    if (dropped) {
+                      setPendingPdfFile(dropped);
+                      setFormValidationMsg(null);
+                    }
+                  }}
+                  className={`w-full min-h-[48px] px-3 py-1.5 rounded-[10px] border flex items-center gap-3 transition-colors ${
+                    dragActive
+                      ? 'border-[#F5C542] bg-[#F5C542]/10'
+                      : 'border-[#2E2E36] bg-[#0B0B0D]'
+                  }`}
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    id="pdf-upload"
+                    accept=".pdf,application/pdf"
+                    className="hidden"
+                    onChange={(e) => {
+                      const selected = e.target.files?.[0];
+                      if (selected) {
+                        setPendingPdfFile(selected);
+                        setFormValidationMsg(null);
+                      }
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    ref={pdfChooseBtnRef}
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="h-9 px-3.5 rounded-[8px] border border-[#3A3A44] bg-[#16161A] hover:bg-white/[0.04] hover:border-[#4A4A55] text-[13.5px] font-medium text-[#F5F5F5] shrink-0 whitespace-nowrap cursor-pointer transition-colors"
+                  >
+                    Choose a PDF
+                  </button>
+                  <span
+                    className={`text-[14px] min-w-0 flex-1 truncate ${
+                      pendingPdfFile ? 'text-[#F5F5F5] font-medium' : 'text-[#9A9AA4]'
+                    }`}
+                    title={pendingPdfFile?.name}
+                  >
+                    {pendingPdfFile ? pendingPdfFile.name : 'No file selected'}
+                  </span>
+                </div>
+              )}
+
+              {activeTab === 'qr' && (
+                <input
+                  ref={qrInputRef}
+                  id="qr-code-input"
+                  type="text"
+                  aria-label="QR code"
+                  value={qrInput}
+                  onChange={(e) => setQrInput(e.target.value)}
+                  placeholder="Paste the QR code text or verification link"
+                  className="w-full h-12 px-3.5 rounded-[10px] bg-[#0B0B0D] border border-[#2E2E36] text-[15px] font-mono text-[#F5F5F5] placeholder:font-sans placeholder:text-[15px] placeholder:tracking-normal placeholder:text-[#9A9AA4] focus-visible:border-[#F5C542]"
+                />
+              )}
+            </div>
+
+            {/* Only solid gold control in the form (48px height, min-width 116px) */}
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full sm:w-auto min-w-[116px] h-12 px-6 rounded-[10px] bg-[var(--gold)] hover:bg-[#FFD84D] text-[var(--gold-ink)] text-[14px] font-semibold shrink-0 whitespace-nowrap disabled:opacity-50 cursor-pointer transition-colors"
+            >
+              {loading ? 'Verifying...' : 'Verify'}
+            </button>
+          </div>
+
+          <p className="text-[13px] text-[#9A9AA4] leading-relaxed">
+            {lookupMethodMeta[activeTab].hint}
+          </p>
+        </div>
+
+        {activeTab === 'qr' && (
+          <div className="space-y-3 pt-0.5">
+            <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5">
+              <input
+                ref={qrImageInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const selected = e.target.files?.[0];
+                  if (selected) handleQrImageUpload(selected);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => qrImageInputRef.current?.click()}
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-10 px-4 rounded-[8px] border border-[#333333] bg-transparent hover:bg-white/[0.04] hover:border-[#4A4A55] text-[13.5px] font-medium text-[#D4D4D8] hover:text-[#F5F5F5] hover:underline underline-offset-4 inline-flex items-center justify-center whitespace-nowrap cursor-pointer transition-colors"
+              >
+                Upload QR image
+              </button>
+
+              {cameraActive ? (
+                <button
+                  type="button"
+                  onClick={stopCamera}
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-10 px-4 rounded-[8px] border border-[#E5484D]/50 bg-transparent hover:bg-[#2B1215]/50 text-[13.5px] font-medium text-[#FCA5A5] hover:underline underline-offset-4 inline-flex items-center justify-center whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  Stop camera
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={startCameraScan}
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-10 px-4 rounded-[8px] border border-[#333333] bg-transparent hover:bg-white/[0.04] hover:border-[#4A4A55] text-[13.5px] font-medium text-[#D4D4D8] hover:text-[#F5F5F5] hover:underline underline-offset-4 inline-flex items-center justify-center whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  Scan with camera
+                </button>
+              )}
+            </div>
+
+            {cameraActive && (
+              <video
+                ref={videoRef}
+                className="w-full max-w-[420px] h-48 object-cover rounded-[10px] border border-[#26262C] bg-black"
+                muted
+                playsInline
+              />
+            )}
+            {cameraError && (
+              <p className="text-[13px] text-[#FCA5A5]">{cameraError}</p>
+            )}
+          </div>
+        )}
+
+        {formValidationMsg && (
+          <p role="alert" className="text-[13px] text-[#FCA5A5]">
+            {formValidationMsg}
+          </p>
+        )}
+
+        {!compactDrawer && (
+          <div className="pt-4 border-t border-white/[0.07] text-[12.5px] text-[#8A8A96]">
+            Read-only public verification. No file contents or lookup entries are retained outside temporary integrity processing.
+          </div>
+        )}
+      </form>
+    </div>
+  );
+
   return (
     <PublicInfoLayout activePage="verify" showBackLink={false} showVerifyCallout={false}>
       <canvas ref={canvasRef} className="hidden" />
@@ -1778,270 +2059,122 @@ export default function JudicialVerifyPage() {
           </header>
         </div>
 
-        {/* 1.1 Summary bar with in-place full-width form card at TOP */}
-        <section
-          ref={summaryBarRef}
-          aria-label="Dossier lookup controls"
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' && isFormOpen && hasActiveContext) {
-              e.preventDefault();
-              setIsFormOpen(false);
-              setFormValidationMsg(null);
-              requestAnimationFrame(() => verifyAnotherBtnRef.current?.focus());
-            }
-          }}
-        >
-          {!isFormOpen && hasActiveContext ? (
-            <div className="px-6 py-3.5 rounded-[12px] bg-[#111113] border border-[#232329] flex items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="text-[12.5px] text-[#A3A3A3]">Dossier reference</div>
-                <div
-                  className="text-[14px] md:text-[15px] font-mono font-semibold text-[#F5F5F5] truncate"
-                  title={currentSummaryReference}
-                >
-                  {currentSummaryReference}
-                </div>
+        {/* 1.1 Summary bar with in-place form card when active; 2-column authoritative layout on initial landing */}
+        {!hasActiveContext && !loading ? (
+          <section
+            ref={summaryBarRef}
+            aria-label="Dossier verification portal"
+            className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_380px] gap-6 lg:gap-8 items-start"
+          >
+            <div className="min-w-0">{renderLookupForm(false)}</div>
+
+            <aside
+              aria-label="What gets verified"
+              className="bg-[#111113] border border-[#232329] rounded-[14px] p-6 space-y-4"
+            >
+              <div className="space-y-1">
+                <h2 className="text-[16px] font-semibold text-[#F5F5F5]">
+                  What gets verified
+                </h2>
+                <p className="text-[13px] text-[#A3A3A3] leading-relaxed">
+                  Each check validates the submitted record against sealed court evidence and public keys.
+                </p>
               </div>
-              <button
-                ref={verifyAnotherBtnRef}
-                type="button"
-                onClick={() => handleOpenVerifyAnother(false)}
-                className="min-h-[44px] sm:min-h-0 sm:h-10 px-4 rounded-[8px] border border-[#3A3A44] bg-[#16161A] hover:border-[#4A4A55] hover:bg-white/[0.04] text-[13.5px] font-semibold text-[#F5F5F5] shrink-0 whitespace-nowrap cursor-pointer transition-colors"
-              >
-                Verify another
-              </button>
-            </div>
-          ) : (
-            <div className="w-full p-6 rounded-[14px] bg-[#111113] border border-[#2B2B34] space-y-4">
-              {hasActiveContext && (
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[15px] font-semibold text-[#F5F5F5]">
-                    Check another court dossier
+
+              <ol className="divide-y divide-white/[0.06]">
+                <li className="py-3 first:pt-1 last:pb-0 flex items-start gap-3">
+                  <span className="font-mono text-[12px] text-[#8A8A96] pt-0.5 shrink-0">
+                    01
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsFormOpen(false);
-                      setFormValidationMsg(null);
-                      requestAnimationFrame(() => verifyAnotherBtnRef.current?.focus());
-                    }}
-                    className="min-h-[44px] sm:min-h-0 inline-flex items-center text-[13.5px] font-medium text-[#D4D4D8] hover:text-[#F5F5F5] hover:underline underline-offset-4 cursor-pointer rounded-[4px] px-1 py-0.5"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              )}
-
-              <form onSubmit={handleFormSubmit} className="space-y-3.5">
-                <div className="flex flex-col gap-3 min-[1100px]:flex-row min-[1100px]:items-center min-[1100px]:gap-4">
-                  {/* Method selector: 3 separate equal-width buttons, no shared enclosing border box */}
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="text-[14px] font-semibold text-[#F5F5F5]">
+                      Digital signature
+                    </div>
+                    <p className="text-[13px] text-[#A3A3A3] leading-relaxed">
+                      Confirms Ed25519 signature authenticity against authorized judicial signing keys.
+                    </p>
+                  </div>
+                </li>
+                <li className="py-3 first:pt-1 last:pb-0 flex items-start gap-3">
+                  <span className="font-mono text-[12px] text-[#8A8A96] pt-0.5 shrink-0">
+                    02
+                  </span>
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="text-[14px] font-semibold text-[#F5F5F5]">
+                      Document &amp; exhibit integrity
+                    </div>
+                    <p className="text-[13px] text-[#A3A3A3] leading-relaxed">
+                      Checks SHA-256 exhibit digests and RFC 6962 inclusion proofs for tampering.
+                    </p>
+                  </div>
+                </li>
+                <li className="py-3 first:pt-1 last:pb-0 flex items-start gap-3">
+                  <span className="font-mono text-[12px] text-[#8A8A96] pt-0.5 shrink-0">
+                    03
+                  </span>
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="text-[14px] font-semibold text-[#F5F5F5]">
+                      Custody &amp; revocation status
+                    </div>
+                    <p className="text-[13px] text-[#A3A3A3] leading-relaxed">
+                      Reviews the chain-of-custody snapshot and checks if the dossier was revoked.
+                    </p>
+                  </div>
+                </li>
+                <li className="py-3 first:pt-1 last:pb-0 flex items-start gap-3">
+                  <span className="font-mono text-[12px] text-[#8A8A96] pt-0.5 shrink-0">
+                    04
+                  </span>
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="text-[14px] font-semibold text-[#F5F5F5]">
+                      Blockchain ledger anchor
+                    </div>
+                    <p className="text-[13px] text-[#A3A3A3] leading-relaxed">
+                      Matches sealed dossier digests against the forensic smart contract anchor.
+                    </p>
+                  </div>
+                </li>
+              </ol>
+            </aside>
+          </section>
+        ) : (
+          <section
+            ref={summaryBarRef}
+            aria-label="Dossier lookup controls"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && isFormOpen && hasActiveContext) {
+                e.preventDefault();
+                setIsFormOpen(false);
+                setFormValidationMsg(null);
+                requestAnimationFrame(() => verifyAnotherBtnRef.current?.focus());
+              }
+            }}
+          >
+            {!isFormOpen && hasActiveContext ? (
+              <div className="px-6 py-3.5 rounded-[12px] bg-[#111113] border border-[#232329] flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[12.5px] text-[#A3A3A3]">Dossier reference</div>
                   <div
-                    role="tablist"
-                    aria-label="Verification method"
-                    className="grid grid-cols-3 gap-2 w-full min-[1100px]:w-auto shrink-0"
+                    className="text-[14px] md:text-[15px] font-mono font-semibold text-[#F5F5F5] truncate"
+                    title={currentSummaryReference}
                   >
-                    {(
-                      [
-                        { id: 'reference', label: 'Docket reference' },
-                        { id: 'upload', label: 'PDF file' },
-                        { id: 'qr', label: 'QR code' },
-                      ] as const
-                    ).map((m) => {
-                      const isSelected = activeTab === m.id;
-                      return (
-                        <button
-                          key={m.id}
-                          ref={(el) => {
-                            tabRefs.current[m.id] = el;
-                          }}
-                          type="button"
-                          role="tab"
-                          aria-selected={isSelected}
-                          tabIndex={isSelected ? 0 : -1}
-                          onKeyDown={(e) => handleMethodKeyDown(e, m.id)}
-                          onClick={() => {
-                            setActiveTab(m.id);
-                            setFormValidationMsg(null);
-                          }}
-                          className={`min-w-0 sm:min-w-[136px] h-12 px-1.5 min-[440px]:px-3 sm:px-4 rounded-[10px] border text-[13px] sm:text-[14px] font-semibold leading-[1.15] min-[440px]:whitespace-nowrap inline-flex items-center justify-center text-center transition-colors cursor-pointer ${
-                            isSelected
-                              ? 'bg-[#F5C542]/10 border-[#F5C542] text-[#F5C542]'
-                              : 'bg-[#0B0B0D] border-[#2E2E36] text-[#E4E4E7] hover:bg-white/[0.04]'
-                          }`}
-                        >
-                          {m.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Input + Verify button row */}
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-3 min-[1100px]:contents flex-1 min-w-0">
-                    <div className="w-full sm:flex-1 min-w-0 min-[1100px]:min-w-[280px]">
-                      {activeTab === 'reference' && (
-                        <input
-                          ref={docketInputRef}
-                          id="dossier-reference-input"
-                          type="text"
-                          aria-label="Docket reference"
-                          value={dossierInput}
-                          onChange={(e) => setDossierInput(e.target.value)}
-                          placeholder="e.g. DOS-20261218-C50-8E36FED0"
-                          className="w-full h-12 px-3.5 rounded-[10px] bg-[#0B0B0D] border border-[#2E2E36] text-[15px] font-mono uppercase text-[#F5F5F5] placeholder:font-sans placeholder:text-[15px] placeholder:normal-case placeholder:tracking-normal placeholder:text-[#9A9AA4] focus-visible:border-[#F5C542]"
-                        />
-                      )}
-
-                      {activeTab === 'upload' && (
-                        <div
-                          onDragOver={(e) => {
-                            e.preventDefault();
-                            setDragActive(true);
-                          }}
-                          onDragLeave={() => setDragActive(false)}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            setDragActive(false);
-                            const dropped = e.dataTransfer.files?.[0];
-                            if (dropped) {
-                              setPendingPdfFile(dropped);
-                              setFormValidationMsg(null);
-                            }
-                          }}
-                          className={`w-full min-h-[48px] px-3 py-1.5 rounded-[10px] border flex items-center gap-3 transition-colors ${
-                            dragActive
-                              ? 'border-[#F5C542] bg-[#F5C542]/10'
-                              : 'border-[#2E2E36] bg-[#0B0B0D]'
-                          }`}
-                        >
-                          <input
-                            ref={fileInputRef}
-                            type="file"
-                            id="pdf-upload"
-                            accept=".pdf,application/pdf"
-                            className="hidden"
-                            onChange={(e) => {
-                              const selected = e.target.files?.[0];
-                              if (selected) {
-                                setPendingPdfFile(selected);
-                                setFormValidationMsg(null);
-                              }
-                              e.target.value = '';
-                            }}
-                          />
-                          <button
-                            ref={pdfChooseBtnRef}
-                            type="button"
-                            onClick={() => fileInputRef.current?.click()}
-                            className="h-9 px-3.5 rounded-[8px] border border-[#3A3A44] bg-[#16161A] hover:bg-white/[0.04] hover:border-[#4A4A55] text-[13.5px] font-medium text-[#F5F5F5] shrink-0 whitespace-nowrap cursor-pointer transition-colors"
-                          >
-                            Choose a PDF
-                          </button>
-                          <span
-                            className={`text-[14px] min-w-0 flex-1 truncate ${
-                              pendingPdfFile ? 'text-[#F5F5F5] font-medium' : 'text-[#9A9AA4]'
-                            }`}
-                            title={pendingPdfFile?.name}
-                          >
-                            {pendingPdfFile ? pendingPdfFile.name : 'No file selected'}
-                          </span>
-                        </div>
-                      )}
-
-                      {activeTab === 'qr' && (
-                        <input
-                          ref={qrInputRef}
-                          id="qr-code-input"
-                          type="text"
-                          aria-label="QR code"
-                          value={qrInput}
-                          onChange={(e) => setQrInput(e.target.value)}
-                          placeholder="Paste the QR code text or verification link"
-                          className="w-full h-12 px-3.5 rounded-[10px] bg-[#0B0B0D] border border-[#2E2E36] text-[15px] font-mono text-[#F5F5F5] placeholder:font-sans placeholder:text-[15px] placeholder:tracking-normal placeholder:text-[#9A9AA4] focus-visible:border-[#F5C542]"
-                        />
-                      )}
-                    </div>
-
-                    {/* Only solid gold control in the form (48px height, min-width 108px) */}
-                    <button
-                      type="submit"
-                      disabled={loading}
-                      className="w-full sm:w-auto min-w-[108px] h-12 px-6 rounded-[10px] bg-[var(--gold)] hover:bg-[#FFD84D] text-[var(--gold-ink)] text-[14px] font-semibold shrink-0 whitespace-nowrap disabled:opacity-50 cursor-pointer transition-colors"
-                    >
-                      {loading ? 'Verifying...' : 'Verify'}
-                    </button>
+                    {currentSummaryReference}
                   </div>
                 </div>
-
-                {activeTab === 'upload' && (
-                  <p className="text-[13px] text-[#A3A3A3]">
-                    PDF only, up to 20 MB
-                  </p>
-                )}
-
-                {activeTab === 'qr' && (
-                  <div className="space-y-3">
-                    <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5">
-                      <input
-                        ref={qrImageInputRef}
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const selected = e.target.files?.[0];
-                          if (selected) handleQrImageUpload(selected);
-                          e.target.value = '';
-                        }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => qrImageInputRef.current?.click()}
-                        className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-10 px-4 rounded-[8px] border border-[#333333] bg-transparent hover:bg-white/[0.04] hover:border-[#4A4A55] text-[13.5px] font-medium text-[#D4D4D8] hover:text-[#F5F5F5] hover:underline underline-offset-4 inline-flex items-center justify-center whitespace-nowrap cursor-pointer transition-colors"
-                      >
-                        Upload QR image
-                      </button>
-
-                      {cameraActive ? (
-                        <button
-                          type="button"
-                          onClick={stopCamera}
-                          className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-10 px-4 rounded-[8px] border border-[#E5484D]/50 bg-transparent hover:bg-[#2B1215]/50 text-[13.5px] font-medium text-[#FCA5A5] hover:underline underline-offset-4 inline-flex items-center justify-center whitespace-nowrap cursor-pointer transition-colors"
-                        >
-                          Stop camera
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={startCameraScan}
-                          className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-10 px-4 rounded-[8px] border border-[#333333] bg-transparent hover:bg-white/[0.04] hover:border-[#4A4A55] text-[13.5px] font-medium text-[#D4D4D8] hover:text-[#F5F5F5] hover:underline underline-offset-4 inline-flex items-center justify-center whitespace-nowrap cursor-pointer transition-colors"
-                        >
-                          Scan with camera
-                        </button>
-                      )}
-                    </div>
-
-                    {cameraActive && (
-                      <video
-                        ref={videoRef}
-                        className="w-full max-w-[420px] h-48 object-cover rounded-[10px] border border-[#26262C] bg-black"
-                        muted
-                        playsInline
-                      />
-                    )}
-                    {cameraError && (
-                      <p className="text-[13px] text-[#FCA5A5]">{cameraError}</p>
-                    )}
-                  </div>
-                )}
-
-                {formValidationMsg && (
-                  <p role="alert" className="text-[13px] text-[#FCA5A5]">
-                    {formValidationMsg}
-                  </p>
-                )}
-              </form>
-            </div>
-          )}
-        </section>
+                <button
+                  ref={verifyAnotherBtnRef}
+                  type="button"
+                  onClick={() => handleOpenVerifyAnother(false)}
+                  className="min-h-[44px] sm:min-h-0 sm:h-10 px-4 rounded-[8px] border border-[#3A3A44] bg-[#16161A] hover:border-[#4A4A55] hover:bg-white/[0.04] text-[13.5px] font-semibold text-[#F5F5F5] shrink-0 whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  Verify another
+                </button>
+              </div>
+            ) : (
+              renderLookupForm(true)
+            )}
+          </section>
+        )}
 
         {/* Live Result Region */}
         <section ref={resultSectionRef} aria-live="polite" aria-busy={loading} className="space-y-8">
