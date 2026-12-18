@@ -1,8 +1,11 @@
 import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Shield, Lock, User, Eye, EyeOff, Loader2, AlertCircle, Clock } from 'lucide-react';
+import type { FormEvent } from 'react';
+import { motion } from 'framer-motion';
+import { Lock, User, Eye, EyeOff, Loader2, AlertCircle, ArrowRight } from 'lucide-react';
 import axios from 'axios';
 import { useNavigate, Link } from 'react-router-dom';
+import { CiphoraFingerprintLogo } from '../../components/BrandGraphics';
+import { getAuthToken, getAuthUser, saveAuthSession } from '../../utils/auth';
 
 export default function AdminLogin() {
   const [username, setUsername] = useState('');
@@ -11,7 +14,7 @@ export default function AdminLogin() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [shake, setShake] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
   const [countdown, setCountdown] = useState(0);
   const navigate = useNavigate();
@@ -27,240 +30,213 @@ export default function AdminLogin() {
   }, [lockedUntil]);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    const user = localStorage.getItem('user');
-    if (token && user) {
-      try {
-        const parsed = JSON.parse(user);
-        if (parsed.role === 'admin') navigate('/admin/dashboard');
-      } catch { /* ignore */ }
+    const token = getAuthToken();
+    const user = getAuthUser();
+    if (token && user && user.role === 'admin') {
+      navigate('/admin/dashboard');
     }
   }, [navigate]);
 
   const triggerShake = () => { setShake(true); setTimeout(() => setShake(false), 600); };
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
     if (lockedUntil) return;
     if (!username.trim() || !password.trim()) {
-      setError('Please enter your username and password.');
+      setError('Please enter your administrator username and password.');
       triggerShake();
       return;
     }
     setLoading(true);
     setError('');
-    console.log('[Auth] Admin login attempt:', username.trim());
+
     try {
       const response = await axios.post('/api/auth/admin/login', {
         username: username.trim(),
         password: password.trim(),
+        role: 'admin',
+        remember_me: rememberMe,
       });
-      console.log('[Auth] Admin login response:', response.status, response.data);
+
       if (response.data.token) {
-        localStorage.setItem('token', response.data.token);
-        localStorage.setItem('user', JSON.stringify(response.data.user));
-        if (rememberMe) localStorage.setItem('remembered_admin', username.trim());
-        console.log('[Auth] Admin JWT saved. Redirecting to /admin/dashboard');
-        navigate('/admin/dashboard');
+        const returnedRole = String(response.data.user?.role || '').trim().toLowerCase();
+        if (returnedRole !== 'admin') {
+          triggerShake();
+          setError('Invalid username or password. Please check your credentials and try again.');
+          return;
+        }
+        saveAuthSession(response.data.token, response.data.user, rememberMe);
+        navigate('/admin/dashboard', { replace: true });
       } else {
-        setError('Authentication token missing from server response.');
+        setError('Invalid username or password. Please check your credentials and try again.');
       }
     } catch (err: any) {
-      console.error('[Auth] Admin login failed:', err);
       triggerShake();
+      const status = err.response?.status;
       const errMsg = err.response?.data?.error;
-      if (err.response?.status === 403 && errMsg?.includes('locked')) {
+      if (status === 403 && errMsg?.includes('locked')) {
         setLockedUntil(Date.now() + 15 * 60 * 1000);
         setCountdown(15 * 60);
-        setError('Account locked due to too many failed attempts.');
-      } else if (err.response?.status === 401) {
-        setError(errMsg || 'Invalid username or password.');
+        setError('Account locked due to consecutive failed attempts.');
+      } else if (status === 429 && errMsg) {
+        setError(errMsg);
+      } else if (status === 503) {
+        setError(errMsg || 'Database service is unreachable. Please verify PostgreSQL.');
+      } else if (err.response) {
+        setError('Invalid username or password. Please check your credentials and try again.');
       } else if (err.request) {
-        setError('Cannot reach backend server. Please verify Flask server status.');
+        setError('Cannot reach server. Ensure Flask backend is running on port 5000.');
       } else {
-        setError('Authentication service error. Please try again.');
+        setError('Invalid username or password. Please check your credentials and try again.');
       }
     } finally {
       setLoading(false);
     }
   };
 
-  const formatCountdown = (secs: number) => {
-    const m = Math.floor(secs / 60);
-    const s = secs % 60;
-    return `${m}:${s.toString().padStart(2, '0')}`;
-  };
-
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 md:p-8 relative overflow-hidden bg-[#050913]">
-      <div className="w-full max-w-[420px] z-10 my-auto">
+    <div className="min-h-screen bg-[#0B0B0D] flex items-center justify-center p-4 md:p-8 relative overflow-hidden font-sans">
+      <div className="w-full max-w-md z-10 my-auto">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, ease: 'easeOut' }}
-          className={`glass-card p-6 md:p-8 ${shake ? 'animate-shake' : ''}`}
-          style={{ boxShadow: '0 0 60px rgba(14, 165, 233, 0.08), 0 20px 60px rgba(0,0,0,0.6)' }}
+          transition={{ duration: 0.3 }}
+          className={`ciphora-card p-6 sm:p-8 bg-[#19191C] border border-[#343438] shadow-2xl rounded-2xl ${
+            shake ? 'animate-shake' : ''
+          }`}
         >
           {/* Header */}
-          <div className="flex flex-col items-center mb-5">
-            <motion.div
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ delay: 0.1, duration: 0.3 }}
-              className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/20 mb-3 animate-pulse-glow"
-            >
-              <Shield className="w-8 h-8 text-sky-400" />
-            </motion.div>
-            <h1 className="text-xl font-bold tracking-tight text-white text-center">Forensic Security</h1>
-            <p className="text-xs text-slate-400 mt-1 text-center leading-relaxed">
-              Blockchain Evidence Management Platform ·{' '}
-              <span className="text-sky-400 font-semibold">Admin Portal</span>
+          <div className="flex flex-col items-center mb-6 text-center">
+            <CiphoraFingerprintLogo className="w-14 h-14 mb-3" />
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-wide text-[#F5F5F5]">
+              CIPHORA Administrator Portal
+            </h1>
+            <p className="text-xs text-[#A3A3A3] mt-1.5">
+              Secure access to forensic system administration.
             </p>
-            <div className="mt-2.5 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/20 text-xs text-sky-400 font-medium flex items-center gap-1.5">
-              <span>🔒 Enterprise Security System</span>
+
+            <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#222225] border border-[#343438] text-[11px] font-semibold text-[#A3A3A3]">
+              <Lock className="w-3.5 h-3.5 text-[#F5C542]" />
+              <span>Enterprise Security System · Restricted Access</span>
             </div>
           </div>
 
-          {/* Error Alert */}
-          <AnimatePresence>
-            {error && (
-              <motion.div
-                initial={{ opacity: 0, height: 0, marginBottom: 0 }}
-                animate={{ opacity: 1, height: 'auto', marginBottom: 24 }}
-                exit={{ opacity: 0, height: 0, marginBottom: 0 }}
-                className="alert-error flex items-start gap-2.5"
-              >
-                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                <div className="text-sm">
-                  <p>{error}</p>
-                  {lockedUntil && countdown > 0 && (
-                    <p className="mt-1 flex items-center gap-1 font-mono font-semibold text-red-300">
-                      <Clock className="w-3.5 h-3.5" /> Retry available in {formatCountdown(countdown)}
-                    </p>
-                  )}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {/* Error Message */}
+          {(error || countdown > 0) && (
+            <div className="mb-5 p-3 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/30 flex items-start gap-2.5 text-xs text-[#EF4444]">
+              <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+              <span className="flex-1 leading-relaxed">
+                {error || `Account locked. Try again in ${countdown}s.`}
+              </span>
+            </div>
+          )}
 
           {/* Form */}
-          <form onSubmit={handleLogin} className="space-y-3.5">
-            {/* Username */}
+          <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Username</label>
+              <label className="block text-xs font-semibold text-[#A3A3A3] uppercase tracking-wider mb-1.5">
+                Username
+              </label>
               <div className="input-icon-wrapper">
-                <User className="input-icon-left w-[18px] h-[18px]" />
+                <span className="input-icon-left">
+                  <User className="w-4 h-4 text-[#8A8A92]" />
+                </span>
                 <input
                   type="text"
-                  required
                   value={username}
-                  onChange={(e) => { setUsername(e.target.value); setError(''); }}
-                  disabled={!!lockedUntil || loading}
-                  className="input-field input-with-icon-left rounded-xl text-sm"
-                  placeholder="Enter Username"
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Enter administrator username"
+                  className="input-field input-with-icon-left placeholder:text-[#6A6A72]"
+                  disabled={loading || Boolean(lockedUntil)}
                   autoComplete="username"
                 />
               </div>
             </div>
 
-            {/* Password */}
             <div>
-              <div className="flex justify-between items-center mb-1.5">
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wide">Password</label>
-                <button type="button" tabIndex={-1} className="text-xs text-sky-400 hover:text-sky-300 transition-colors">
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold text-[#A3A3A3] uppercase tracking-wider">
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setError('Contact platform administrator or run python create_admin.py to reset.')}
+                  className="text-xs text-[#F5C542] hover:underline"
+                >
                   Forgot password?
                 </button>
               </div>
               <div className="input-icon-wrapper">
-                <Lock className="input-icon-left w-[18px] h-[18px]" />
+                <span className="input-icon-left">
+                  <Lock className="w-4 h-4 text-[#8A8A92]" />
+                </span>
                 <input
                   type={showPassword ? 'text' : 'password'}
-                  required
                   value={password}
-                  onChange={(e) => { setPassword(e.target.value); setError(''); }}
-                  disabled={!!lockedUntil || loading}
-                  className="input-field input-with-icon-left input-with-icon-right rounded-xl text-sm"
-                  placeholder="Enter Password"
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter administrator password"
+                  className="input-field input-with-icon-left input-with-icon-right placeholder:text-[#6A6A72]"
+                  disabled={loading || Boolean(lockedUntil)}
                   autoComplete="current-password"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   className="input-icon-right"
+                  tabIndex={-1}
                 >
-                  {showPassword ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
 
-            {/* Remember me */}
-            <div className="flex items-center gap-3">
-              <div className="relative flex items-center">
-                <input
-                  id="remember-me"
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="peer h-4 w-4 cursor-pointer appearance-none rounded-md border border-slate-600 bg-slate-800/50 checked:border-sky-500 checked:bg-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30 transition-all"
-                />
-                <svg className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 pointer-events-none opacity-0 peer-checked:opacity-100 text-white transition-opacity" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-              </div>
-              <label htmlFor="remember-me" className="text-sm font-medium text-slate-400 select-none cursor-pointer hover:text-slate-300 transition-colors">
-                Keep me signed in
-              </label>
+            <div className="flex items-center gap-2 pt-1 text-xs text-[#A3A3A3]">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="w-4 h-4 rounded border-[#343438] bg-[#101012] text-[#F5C542] focus:ring-0 cursor-pointer"
+              />
+              <span>Keep me signed in</span>
             </div>
 
-            {/* Submit */}
-            <motion.button
-              whileHover={{ scale: loading || !!lockedUntil ? 1 : 1.01 }}
-              whileTap={{ scale: loading || !!lockedUntil ? 1 : 0.99 }}
+            <button
               type="submit"
-              disabled={loading || !!lockedUntil}
-              className="btn-primary w-full h-12 text-sm font-semibold rounded-xl"
+              disabled={loading || Boolean(lockedUntil)}
+              className="btn-yellow w-full h-11 text-sm mt-3"
             >
               {loading ? (
-                <Loader2 className="animate-spin h-5 w-5" />
-              ) : lockedUntil ? (
-                <><Clock className="h-4 w-4" /> Locked — {formatCountdown(countdown)}</>
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Authenticating...</span>
+                </>
               ) : (
-                'Sign In to Admin Portal'
+                <>
+                  <ArrowRight className="w-4 h-4" />
+                  <span>Sign In to Admin Portal</span>
+                </>
               )}
-            </motion.button>
+            </button>
           </form>
 
-          {/* Divider */}
-          <div className="relative my-4">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-800" />
-            </div>
-            <div className="relative flex justify-center text-xs">
-              <span className="px-3 bg-[#0d1526] text-slate-500 font-medium">Not an admin?</span>
+          {/* Footer Link returning to Staff Portal */}
+          <div className="mt-6 pt-5 border-t border-[#343438] text-center space-y-3">
+            <Link
+              to="/user/login"
+              className="btn-dark w-full text-xs h-10 flex items-center justify-center gap-2"
+            >
+              <span>&larr;</span>
+              <span>Return to Staff Sign In</span>
+            </Link>
+
+            <div className="pt-1">
+              <Link to="/verify-exhibit" className="text-[11px] text-[#A3A3A3] hover:text-[#F5C542] transition-colors inline-flex items-center gap-1">
+                <span>Public Evidence Verification</span>
+                <span>&#8599;</span>
+              </Link>
             </div>
           </div>
-
-          <Link to="/user/login">
-            <motion.div
-              whileHover={{ scale: 1.01 }}
-              whileTap={{ scale: 0.99 }}
-              className="btn-secondary w-full h-12 justify-center rounded-xl text-sm"
-            >
-              Sign in as User / Officer
-            </motion.div>
-          </Link>
         </motion.div>
-
-        {/* Footer */}
-        <div className="mt-6 flex justify-center gap-4 text-xs text-slate-600">
-          <a href="#" className="hover:text-slate-400 transition-colors">Privacy Policy</a>
-          <span>•</span>
-          <a href="#" className="hover:text-slate-400 transition-colors">Terms of Service</a>
-          <span>•</span>
-          <a href="#" className="hover:text-slate-400 transition-colors">Support</a>
-          <span>•</span>
-          <span>v2.0.0</span>
-        </div>
       </div>
     </div>
   );

@@ -1,0 +1,34 @@
+# CIPHORA Sovereign KMS / HSM Multi-Agency Configuration
+# Every Trace Matters.
+
+kms:
+  # Provider backend: "vault" for production, "local" for development/testing
+  provider: "local"
+
+  vault:
+    url: "http://127.0.0.1:8200"
+    transit_mount: "transit"
+    timeout_seconds: 3.0
+    max_retries: 2
+    # AppRole or token can be injected via VAULT_TOKEN, VAULT_ROLE_ID, VAULT_SECRET_ID environment variables
+
+agency_keys:
+  police_stations:
+    1:
+      key_name: "ciphora-police-station1"
+      agency_name: "Central Police Station"
+    2:
+      key_name: "ciphora-police-station2"
+      agency_name: "North Precinct"
+  laboratories:
+    1:
+      key_name: "ciphora-lab-central"
+      agency_name: "State Forensic Science Laboratory"
+  hospitals:
+    1:
+      key_name: "ciphora-hospital-general"
+      agency_name: "Metropolitan Hospital Medical Examiner"
+  court:
+    key_name: "ciphora-court-district"
+    agency_name: "District Judicial Magistrate"
+

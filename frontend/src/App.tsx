@@ -14,6 +14,13 @@ import HospitalDashboard from './pages/hospital/HospitalDashboard';
 import LabDashboard from './pages/lab/LabDashboard';
 import DoctorDashboard from './pages/doctor/DoctorDashboard';
 
+// Public Judicial Verification Portal & Info Pages
+import JudicialVerifyPage from './pages/public/JudicialVerifyPage';
+import AboutPage from './pages/public/AboutPage';
+import HelpPage from './pages/public/HelpPage';
+import TermsPage from './pages/public/TermsPage';
+import PrivacyPage from './pages/public/PrivacyPage';
+
 function App() {
   return (
     <Router>
@@ -23,9 +30,22 @@ function App() {
         <Route path="/" element={<Navigate to="/admin/login" replace />} />
 
         {/* Auth Routes */}
+        <Route path="/login" element={<UserLogin />} />
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route path="/user/login" element={<UserLogin />} />
         <Route path="/register" element={<Register />} />
+
+        {/* Public Judicial Verification Routes (Unauthenticated) */}
+        <Route path="/verify-exhibit" element={<JudicialVerifyPage />} />
+        <Route path="/verify-exhibit/:dossierNumber" element={<JudicialVerifyPage />} />
+        <Route path="/verify" element={<JudicialVerifyPage />} />
+        <Route path="/verify/:dossierNumber" element={<JudicialVerifyPage />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/help" element={<HelpPage />} />
+        <Route path="/support" element={<Navigate to="/help" replace />} />
+        <Route path="/help-evidence" element={<Navigate to="/help" replace />} />
+        <Route path="/terms" element={<TermsPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
 
         {/* Admin Routes */}
         <Route path="/admin/dashboard" element={
@@ -41,10 +61,25 @@ function App() {
 
         {/* Police Routes */}
         <Route path="/police/dashboard" element={
-          <ProtectedRoute allowedRoles={['police']}>
-            <PoliceDashboard />
-          </ProtectedRoute>
-        } />
+            <ProtectedRoute allowedRoles={['police']}>
+              <PoliceDashboard />
+            </ProtectedRoute>
+          } />
+        <Route path="/police/dossiers" element={
+            <ProtectedRoute allowedRoles={['police']}>
+              <Navigate to="/police/dashboard" replace />
+            </ProtectedRoute>
+          } />
+        <Route path="/police/court-dossier" element={
+            <ProtectedRoute allowedRoles={['police']}>
+              <Navigate to="/police/dashboard" replace />
+            </ProtectedRoute>
+          } />
+        <Route path="/police/court-dossiers" element={
+            <ProtectedRoute allowedRoles={['police']}>
+              <Navigate to="/police/dashboard" replace />
+            </ProtectedRoute>
+          } />
         <Route path="/police/*" element={
           <ProtectedRoute allowedRoles={['police']}>
             <PoliceDashboard />

@@ -1,250 +1,186 @@
-# 🔐 Forensic Security — Blockchain Evidence Management Platform
+# CIPHORA — Every Trace Matters
 
-A production-ready, full-stack forensic evidence management system. Built with **Flask**, **React (Vite + TypeScript)**, **MySQL**, and **Ethereum (Ganache + Truffle)**, it enables multi-role digital evidence handling with immutable blockchain audit trails.
+**Digital Forensic Evidence Integrity, Chain-of-Custody, Examination, and Judicial Verification Platform**
 
----
+CIPHORA is a multi-role digital forensic evidence management platform connecting **Police**, **Hospitals**, **Medical Doctors**, **Forensic Laboratories**, **Administrators**, and **Public Verifiers**. It preserves SHA-256 evidence baselines, enforces dual-authorization custody handshakes, coordinates medical and lab examinations, optionally anchors exhibit hashes on a local Ethereum smart contract, and supports 5-plane cryptographic court dossier verification.
 
-## 🏗️ Tech Stack
-
-| Layer | Technology |
-|---|---|
-| **Frontend** | React 18 + TypeScript + Vite, Tailwind CSS, Framer Motion, Lucide Icons |
-| **Backend** | Flask 3.0, PyJWT, bcrypt, Flask-Limiter, Flask-CORS |
-| **Database** | MySQL (`forensic_db`) |
-| **Blockchain** | Ethereum (Ganache), Solidity 0.8.21, Truffle, Web3.py |
-| **Auth** | JWT (8h expiry), role-based access control, account lockout |
+> For a complete beginner-friendly walkthrough, feature/workflow matrices, and system comparison, see [`docs/PROJECT_DESCRIPTION.md`](docs/PROJECT_DESCRIPTION.md).
 
 ---
 
-## 👥 User Roles & Portals
+## Quick Overview & Objectives
 
-| Role | Login URL | Key Features |
+- **Problem Addressed:** Fragmented spreadsheets, unlinked agency systems, unverified handoffs, and silent report overwrites make proving evidence integrity and reconstructing chain of custody difficult.
+- **Core Capabilities:**
+  - **5 Role-Based Dashboards:** Admin (`/admin/dashboard`), Police (`/police/dashboard`), Hospital (`/hospital/dashboard`), Doctor (`/doctor/dashboard`), and Laboratory (`/lab/dashboard`).
+  - **Public Verification Portal (`/verify-exhibit`):** Unauthenticated 5-plane verification by dossier number, uploaded PDF, or QR (`CQRF`) token + PDF Judicial Verification Certificate.
+  - **Integrity & Custody:** Automatic SHA-256/MD5 intake hashing, blocked `/static/uploads/*` HTTP access (`403`), tokenized dual-authorization custody handshakes, Admin transfer recovery, and a 7-vector continuity engine.
+  - **Forensic & Clinical Workflows:** Laboratory examinations with repeat reproducibility comparisons (`forensic_examinations`), Hospital doctor assignment/reassignment, Ed25519-signed Doctor medical reports, Hospital acknowledgement/versioned corrections, and station-scoped forwarding to Police.
+  - **Court Dossiers & Security:** Admin-only single/multi-exhibit `CASE_BUNDLE` dossiers (`0011` versioning, `409` duplicate lock, RFC 6962 Merkle proofs, Ed25519 signatures, revocation), anti-enumeration auth, global case-insensitive email uniqueness, rate limiting, and audit logs.
+
+---
+
+## Portals & Evidence Lifecycle
+
+| Role / Portal | URL | Primary Functions |
 |---|---|---|
-| **Admin** | `/admin/login` | User approval/rejection, system metrics, audit logs, blockchain viewer |
-| **Police** | `/user/login` | Register FIR/crimes, request hospital forensic examination, view case status |
-| **Hospital** | `/user/login` | Receive police requests, assign cases to labs, allocate reports to doctors |
-| **Lab** | `/user/login` | Upload evidence reports (hash recorded to blockchain), manage assigned cases |
-| **Doctor** | `/user/login` | Review and verify lab reports (verification recorded to blockchain) |
+| **Administrator** | `/admin/login` -> `/admin/dashboard` | Approvals, user/doctor/hospital/lab/department management, custody oversight & recovery approvals, audit logs, telemetry, Court Dossier issuance/versioning/revocation, federation & Merkle proofs. |
+| **Police** | `/user/login` -> `/police/dashboard` | FIR/case registration, evidence intake + SHA-256 baseline, custody handshakes, Ganache hash anchoring, lab/continuity views, Hospital-forwarded medical reports (`/api/police/medical-reports/*`). *(No Court Dossier access.)* |
+| **Hospital** | `/user/login` -> `/hospital/dashboard` | Medical evidence intake, affiliated Doctor assignment/reassignment, findings review/acknowledgement/versioned correction, authorized Police report forwarding, evidence handover. |
+| **Doctor** | `/user/login` -> `/doctor/dashboard` | Assignment accept/decline, evidence review confirmation, clinical exam drafts/verification, Ed25519 report signing & Hospital submission, conditional custody return. |
+| **Laboratory** | `/user/login` -> `/lab/dashboard` | 6-step intake wizard, custody handshakes, SHA-256 checks, structured lab examinations, repeat runs & reproducibility comparisons. |
+| **Public** | `/verify-exhibit` | 5-plane dossier verification (reference, PDF upload, or QR scan) with Option A PII redaction and verification certificates. |
+
+**Workflow Summary:** `Police FIR & Evidence Intake (SHA-256)` -> `(Optional) Ganache Hash Anchor` -> `Dual-Auth Custody Handshake` -> `Hospital -> Doctor Medical Report -> Hospital Acknowledge/Forward -> Police` and/or `Lab Examination & Reproducibility` -> `Admin Court Dossier Issuance (v1 -> v2+)` -> `Public 5-Plane Verification`.
 
 ---
 
-## 🗂️ Project Structure
+# Technology Stack
 
-```
-forensic/
-├── app/
-│   ├── api/                  # Flask API blueprints (auth, admin, police, hospital, lab, doctor, user)
-│   ├── static/uploads/       # Uploaded evidence report files
-│   ├── blockchain.py         # Web3 blockchain helper (Ganache + Forensic.sol)
-│   ├── config.py             # App config (DB, JWT, Ganache, contract address)
-│   ├── db.py                 # MySQL connection manager
-│   └── utils.py              # Shared utilities
-├── contracts/
-│   └── Forensic.sol          # Solidity smart contract for evidence records
-├── build/contracts/          # Truffle-compiled contract artifacts (auto-generated)
-├── frontend/
-│   └── src/
-│       ├── pages/
-│       │   ├── auth/         # AdminLogin, UserLogin, Register
-│       │   ├── admin/        # AdminDashboard
-│       │   ├── police/       # PoliceDashboard
-│       │   ├── hospital/     # HospitalDashboard
-│       │   ├── lab/          # LabDashboard
-│       │   └── doctor/       # DoctorDashboard
-│       ├── components/       # Sidebar, ProtectedRoute, AnimatedBackground, UI
-│       ├── App.tsx           # React Router routes + ProtectedRoute guards
-│       └── index.css         # Global design system (dark enterprise theme)
-├── migrations/               # Truffle migration scripts
-├── schema.sql                # Full MySQL schema + default admin seed data
-├── run.py                    # Flask dev server entry point
-├── truffle-config.js         # Truffle/Ganache network config (port 7545, Solidity 0.8.21)
-├── requirements.txt          # Python dependencies
-└── .env                      # Environment variables (DB, JWT secret, contract address)
-```
+| Layer | Technology | Purpose |
+|---|---|---|
+| Frontend | React 19, TypeScript ~6.0, Vite 8.2, Tailwind CSS v4 | User interface and dashboards |
+| Backend | Python 3.13 (3.10+), Flask 3.0.3 | API, business logic and authentication |
+| Database | PostgreSQL 18 | Store users, evidence metadata, custody records and forensic data |
+| ORM | SQLAlchemy 2.0+ | Database operations and models |
+| Migrations | Alembic 1.20+ | Database schema version management |
+| Blockchain | Solidity 0.8.21, Ganache | Smart contract and local blockchain network |
+| Blockchain Integration | Ethers.js 5.8 (`ethers@^5.8.0`) | Communicate with smart contract and blockchain |
+| Blockchain Adapter | Node.js | Connect Flask backend with Ethers.js |
+| Security | PyJWT, SHA-256, Ed25519 (`cryptography`), bcrypt, RBAC | Authentication, integrity and access control |
+
+### Frontend
+React and TypeScript provide the user interface for the Admin, Police, Hospital, Doctor and Laboratory dashboards, along with the public verification portal (`frontend/src/`).
+
+### Backend
+Python and Flask handle authentication, API requests across 13 REST blueprints (`app/api/`), business logic (`app/services/`), permissions, PDF/QR generation, and communication between system modules.
+
+### Database
+PostgreSQL (`ciphora_db`) stores application records across 25 SQLAlchemy tables, including users, departments, evidence metadata, forensic reports, custody information, examinations, audit logs, and dossier records.
+
+### Blockchain
+Solidity smart contracts (`contracts/Forensic.sol`) and Ganache provide the local Ethereum blockchain environment (`127.0.0.1:7545`, Network ID `5777`, Chain ID `1337`) for evidence SHA-256 anchoring and verification. Complete evidence files remain on local filesystem storage—never on-chain.
+
+### Blockchain Integration
+Ethers.js 5.8 communicates with the deployed smart contract through a localhost Node.js adapter (`blockchain-adapter/` on `127.0.0.1:5055` or subprocess fallback), accessed by `BlockchainHelper` in Flask (`app/blockchain.py`) without native Python `web3` C-extension dependencies.
+
+### Security
+JWT-based authentication, server-enforced role-based access control, ownership/BOLA checks, global case-insensitive email uniqueness, SHA-256 hashing, Ed25519 cryptographic signatures, RFC 6962 Merkle proofs, upload validation, rate limiting, and audit logging support system security and accountability.
 
 ---
 
-## ⚙️ Prerequisites
+## System Architecture
 
-- **Python 3.10+**
-- **Node.js 18+** and **npm**
-- **MySQL Server**
-- **Ganache** (GUI: [https://trufflesuite.com/ganache](https://trufflesuite.com/ganache) or CLI: `npm install -g ganache`)
-- **Truffle** (`npm install -g truffle`)
+```mermaid
+flowchart LR
+    UI["React + Vite Frontend<br/>(localhost:5173)"] -->|"/api/* (Vite Proxy)"| API["Flask Backend API<br/>(127.0.0.1:5000)"]
+    API -->|"SQLAlchemy + Psycopg 3"| PG[("PostgreSQL 18<br/>(ciphora_db)")]
+    API -->|"Verified Files & Keys"| FS["app/static/uploads/, keys/"]
+    API -->|"HTTP 127.0.0.1:5055 / Subprocess"| ADA["Node.js + Ethers.js 5.8<br/>(blockchain-adapter/)"]
+    ADA -->|"JSON-RPC 127.0.0.1:7545"| GAN["Local Ganache<br/>(Forensic.sol)"]
+```
+
+**Database Schema (`alembic` `0001` -> `0011`):** `login`, `departments`, `police_station`, `hospital`, `doctor`, `lab`, `sessions`, `crime`, `forensic_report_request`, `hosplaballocation`, `report`, `allocated_report`, `reports_verified`, `chain_of_custody`, `custody_transfers`, `custody_recovery_requests`, `forensic_examinations`, `examination_corrections`, `forensic_dossiers`, `forensic_dossier_exhibits`, `merkle_notarization_batches`, `anomalies`, `anomaly_reviews`, `audit_logs`, `notifications`.
 
 ---
 
-## 🚀 Installation & Setup
+## Setup & Startup (Windows)
 
-### 1. Clone / Navigate to the project
+### 1. Environment Configuration (`.env`)
+Copy `.env.example` to `.env` and populate placeholders (never commit `.env` or `keys/`):
 
-```bash
-cd forensic
-```
-
-### 2. Set up Python environment
-
-```bash
-python -m venv venv
-
-# Windows
-venv\Scripts\activate
-
-# macOS / Linux
-source venv/bin/activate
-
-pip install -r requirements.txt
-```
-
-### 3. Set up the database
-
-Start your MySQL server, then run:
-
-```bash
-mysql -u root -p < schema.sql
-```
-
-This creates the `forensic_db` database, all tables, and inserts a default admin account.
-
-### 4. Set up the Blockchain (Ganache + Truffle)
-
-1. Start **Ganache** — ensure it runs on `http://127.0.0.1:7545`.
-2. Install Node dependencies and compile/deploy the smart contract:
-
-```bash
-npm install
-npx truffle compile
-npx truffle migrate
-```
-
-3. Copy the deployed **contract address** from the migration output (e.g., `0xAbc...`).
-
-### 5. Configure environment variables
-
-Edit the `.env` file in the project root:
-
-```env
-SECRET_KEY=your_jwt_secret_key
-DB_HOST=localhost
-DB_USER=root
-DB_PASSWORD=your_mysql_password
-DB_NAME=forensic_db
+```ini
+SECRET_KEY=<at-least-64-hex-characters>
+DATABASE_URL=postgresql+psycopg://<pg_user>:<pg_password>@localhost:5432/ciphora_db
 GANACHE_URL=http://127.0.0.1:7545
-CONTRACT_ADDRESS=0xYourDeployedContractAddress
+CONTRACT_ADDRESS=<deployed-Forensic-contract-address>
+CIPHORA_EXPECTED_NETWORK_ID=5777
+CIPHORA_BC_ADAPTER_PORT=5055
+CIPHORA_BC_ADAPTER_URL=http://127.0.0.1:5055
+CIPHORA_BC_ADAPTER_MODE=auto
+UPLOAD_FOLDER=app/static/uploads
+CIPHORA_KMS_PROVIDER=local
+CIPHORA_DEFAULT_SIGNING_KEY_ID=ciphora-ed25519-2026-v1
+CIPHORA_KEYS_DIR=keys
+CIPHORA_QR_SECRET_KEY=<64-hex-characters>
 ```
 
-### 6. Install frontend dependencies
+Provision `ciphora-ed25519-2026-v1.key` / `.pub` under `keys/` and `keys/public/` (or set `CIPHORA_ALLOW_EPHEMERAL_KEYS=1` strictly for temporary dev sessions).
 
-```bash
-cd frontend
+### 2. Install Dependencies & Migrate DB
+```powershell
+python -m venv venv
+.\venv\Scripts\activate
+pip install -r requirements.txt
 npm install
+cd frontend; npm install; cd ..
+
+python -m alembic upgrade head
+python create_admin.py <admin_username> <strong_admin_password>
 ```
+*(Use `python -m alembic` on Windows environments where `alembic.exe` is restricted by Application Control.)*
 
----
+### 3. Blockchain & Application Startup
+Start **Ganache** on `http://127.0.0.1:7545` (Network `5777`, Chain `1337`). Compile/deploy only if initializing a fresh local contract (`npm run compile; npm run migrate`), then start services in separate terminals (or `start_servers.bat`):
 
-## ▶️ Running the Application
+```powershell
+# Terminal 1: Blockchain Adapter (127.0.0.1:5055)
+npm run adapter
 
-### Backend (Flask API — port 5000)
-
-```bash
-# From project root, with venv active
+# Terminal 2: Flask API (127.0.0.1:5000)
+.\venv\Scripts\activate
 python run.py
-```
 
-### Frontend (React Dev Server — port 5173)
-
-```bash
+# Terminal 3: React Frontend (localhost:5173)
 cd frontend
 npm run dev
 ```
 
-Open **http://localhost:5173** in your browser.
+### 4. Testing
+```powershell
+# Full backend & isolated SQLite/PG test suite
+python -m pytest --tb=short -q tests/
 
-> The frontend proxies all `/api/*` requests to `http://127.0.0.1:5000` via Vite's dev server config.
-
----
-
-## 🔑 Default Admin Login
-
-Seeded by `schema.sql`:
-
-| Field | Value |
-|---|---|
-| Username | `admin` |
-| Password | `admin` |
-| Login URL | `http://localhost:5173/admin/login` |
-
-> ⚠️ Change the admin password immediately in production.
-
----
-
-## 🔄 Evidence Workflow
-
-```
-Police → registers crime (FIR)
-       → requests hospital forensic examination
-
-Hospital → receives request
-         → assigns case to a Lab
-         → receives completed lab report
-         → allocates report to a Doctor for verification
-
-Lab → uploads evidence report file
-    → SHA-256 hash + metadata recorded to blockchain (Forensic.sol)
-
-Doctor → reviews allocated report
-       → marks as Verified / Rejected
-       → verification status recorded to blockchain
-       
-Admin → approves/rejects new user registrations
-      → views full audit log and blockchain ledger
+# Frontend lint and production build
+cd frontend
+npm run lint
+npm run build
 ```
 
 ---
 
-## 🔒 Security Features
+## Project Structure
 
-- **JWT authentication** with 8-hour token expiry
-- **Role-based access control** via `ProtectedRoute` (React) and middleware (Flask)
-- **Account lockout** after repeated failed login attempts (15-minute cooldown)
-- **Password hashing** with bcrypt (supports Werkzeug scrypt/pbkdf2 for legacy compatibility)
-- **Rate limiting** via Flask-Limiter
-- **Immutable blockchain audit trail** — evidence hashes and doctor verifications are permanently stored on-chain
-
----
-
-## 📡 API Endpoints (Summary)
-
-| Prefix | Module | Description |
-|---|---|---|
-| `/api/auth/*` | `auth.py` | Login, register, refresh |
-| `/api/admin/*` | `admin.py` | Dashboard, user management, audit logs |
-| `/api/police/*` | `police.py` | Crime registration, hospital requests |
-| `/api/hospital/*` | `hospital.py` | Request management, lab assignment |
-| `/api/lab/*` | `lab.py` | Report upload, blockchain record |
-| `/api/doctor/*` | `doctor.py` | Report verification, blockchain viewer |
-| `/api/user/*` | `user.py` | Profile management |
-
----
-
-## 🗃️ Database Tables
-
-`login` · `police_station` · `hospital` · `doctor` · `lab` · `crime` · `crime_request` · `allocated_report` · `sessions`
-
-See [`schema.sql`](schema.sql) for full table definitions, constraints, and indexes.
+```text
+forensic/
+├── alembic/                 # Migrations 0001 -> 0011
+├── app/
+│   ├── api/                 # 13 Flask REST blueprints
+│   ├── models/              # 25 SQLAlchemy ORM models
+│   ├── services/            # Integrity, KMS/Ed25519, PDF/QR, Merkle, continuity, custody, doctor
+│   ├── static/uploads/      # Evidence & dossier artifacts (HTTP public access -> 403)
+│   ├── __init__.py          # App factory, CORS, CSP/headers, upload barrier
+│   ├── blockchain.py        # Ethers.js adapter facade
+│   ├── config.py            # Config & fail-closed production secret validation
+│   └── database.py          # Engine & session isolation management
+├── blockchain-adapter/      # Node.js Ethers.js 5.8 server, engine & CLI
+├── config/                  # Federation agency & KMS YAML configs
+├── contracts/               # Solidity 0.8.21 Forensic.sol
+├── docs/
+│   ├── migrations/          # Reference SQL (0009)
+│   └── PROJECT_DESCRIPTION.md
+├── frontend/src/            # React/TS pages, role dashboards, components & utils
+├── keys/                    # Ed25519 signing keys (Git-ignored)
+├── tests/                   # Automated backend & isolated PostgreSQL test suites
+├── alembic.ini / run.py / create_admin.py / package.json / requirements.txt
+```
 
 ---
 
-## 📦 Python Dependencies
+## Limitations, Future Work & Project Status
 
-| Package | Version | Purpose |
-|---|---|---|
-| Flask | 3.0.3 | Web framework |
-| mysql-connector-python | 9.0.0 | MySQL driver |
-| web3 | 6.20.0 | Ethereum / blockchain integration |
-| python-dotenv | 1.0.1 | `.env` file loading |
-| Werkzeug | 3.0.3 | Password hashing, WSGI utilities |
-| PyJWT | 2.8.0 | JWT token generation & validation |
-| Flask-Cors | 4.0.0 | Cross-origin resource sharing |
-| bcrypt | 4.1.2 | Password hashing |
-| Flask-Limiter | 3.8.0 | Rate limiting |
+- **Integrity vs. Truth / Admissibility:** Blockchain anchoring verifies SHA-256 data integrity against the contract record, **not** factual truth of evidence; Ed25519 signatures alone do **not** guarantee legal admissibility.
+- **Development Environment Scope:** Local Ganache (`127.0.0.1:7545`) is for local development—not production deployment. Ganache GUI persistence verification remains pending, and full interactive 5-dashboard Chrome UI testing was blocked by an inactive Chrome remote-debugging port (`DevToolsActivePort` missing).
+- **Known UI / Legacy Gaps:** Static/read-only Admin/Lab tabs (`roles`, `settings`, `toolchains`, `kms`, `anomalies`, `federation` requests), `EvidenceContinuitySection` defaulting to report ID `50` without exhibit props, `HospitalDashboard` standalone handover reject URL (`/handshake/reject` vs `/handshake/:code/reject`), legacy first-row fallbacks in `get_station_id` / `get_lab_id`, and `CIPHORA_QR_PREVIOUS_SECRET_KEYS` retention for historical PDF QR verification after secret rotation.
+- **Future Enhancements:** Institutional EVM network, Vault/HSM production KMS, interactive federation request UI, external forensic tool parsers, and CI browser E2E testing.
+- **Verified Project Status:** Backend targeted tests (`tests/test_auth_security.py`, `tests/test_public_verify.py`, `tests/test_ethers_blockchain_adapter.py`, `tests/test_admin_user_management_part_b.py`), Frontend `oxlint` (`0` errors) and Vite production build (`847ms`) passing; Primary PostgreSQL migrated to `0011_dossier_versioning`.

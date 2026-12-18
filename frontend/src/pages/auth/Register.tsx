@@ -1,17 +1,22 @@
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
 import {
-  Shield, User, Lock, Eye, EyeOff, Loader2, Mail,
-  Phone, Building2, Briefcase, ChevronRight, AlertCircle, CheckCircle2
+  User, Lock, Eye, EyeOff, Loader2, Mail,
+  Phone, Building2, Briefcase, AlertCircle, CheckCircle2,
+  ArrowRight, ArrowLeft
 } from 'lucide-react';
 import axios from 'axios';
 import { useNavigate, Link } from 'react-router-dom';
+import { CiphoraLogo } from '../../components/BrandGraphics';
+import PasswordStrengthGuide from '../../components/PasswordStrengthGuide';
+import { evaluatePasswordPolicy } from '../../utils/passwordPolicy';
+import { STANDARD_DEPARTMENTS, type DepartmentItem } from '../../constants/departments';
 
 const ROLES = [
-  { value: 'police', label: 'Police Officer', icon: '🚔' },
-  { value: 'hospital', label: 'Hospital Admin', icon: '🏥' },
-  { value: 'lab', label: 'Laboratory', icon: '🔬' },
-  { value: 'doctor', label: 'Doctor / Medical Expert', icon: '👨‍⚕️' },
+  { value: 'police', label: 'Police Officer', desc: 'Case creation, evidence registration & custody' },
+  { value: 'hospital', label: 'Hospital Admin', desc: 'Clinical evidence intake & medical handover' },
+  { value: 'lab', label: 'Laboratory Analyst', desc: 'Forensic examination & tool reproducibility' },
+  { value: 'doctor', label: 'Medical Doctor', desc: 'Medical examination, reporting & opinion' },
 ];
 
 export default function Register() {
@@ -19,9 +24,14 @@ export default function Register() {
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [emailError, setEmailError] = useState('');
   const [success, setSuccess] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [hospitals, setHospitals] = useState<Array<{ hospital_id: number; name: string; district?: string }>>([]);
+  const [departments, setDepartments] = useState<DepartmentItem[]>(
+    STANDARD_DEPARTMENTS.map((name, idx) => ({ department_id: idx + 1, name }))
+  );
 
   const [form, setForm] = useState({
     firstName: '',
@@ -31,19 +41,37 @@ export default function Register() {
     phone: '',
     organization: '',
     department: '',
-    role: '',
+    district: '',
+    hospitalId: '',
+    role: 'police',
     password: '',
     confirmPassword: '',
   });
 
+  useEffect(() => {
+    axios.get('/api/auth/hospitals')
+      .then((res) => {
+        if (Array.isArray(res.data?.hospitals)) setHospitals(res.data.hospitals);
+      })
+      .catch(() => {});
+    axios.get('/api/auth/departments')
+      .then((res) => {
+        if (Array.isArray(res.data?.departments) && res.data.departments.length > 0) {
+          setDepartments(res.data.departments);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const update = (field: string, value: string) => {
     setForm(prev => ({ ...prev, [field]: value }));
     setError('');
+    if (field === 'email') setEmailError('');
   };
 
   const validateStep1 = () => {
-    if (!form.firstName || !form.lastName || !form.username || !form.email) {
-      setError('Please fill in all required fields.');
+    if (!form.firstName.trim() || !form.lastName.trim() || !form.username.trim() || !form.email.trim()) {
+      setError('Please fill in all required identity fields.');
       return false;
     }
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -59,8 +87,12 @@ export default function Register() {
   };
 
   const validateStep2 = () => {
-    if (!form.role || !form.organization) {
-      setError('Please select a role and enter your organization.');
+    if (!form.role || !form.organization.trim()) {
+      setError('Please select an authorized role and enter your organization/agency.');
+      return false;
+    }
+    if (!form.department.trim()) {
+      setError('Please select a standardized department.');
       return false;
     }
     return true;
@@ -71,12 +103,9 @@ export default function Register() {
       setError('Please enter and confirm your password.');
       return false;
     }
-    if (form.password.length < 8) {
-      setError('Password must be at least 8 characters.');
-      return false;
-    }
-    if (form.password !== form.confirmPassword) {
-      setError('Passwords do not match.');
+    const pwRes = evaluatePasswordPolicy(form.password, form.confirmPassword);
+    if (!pwRes.valid) {
+      setError(pwRes.error);
       return false;
     }
     return true;
@@ -98,19 +127,29 @@ export default function Register() {
 
     try {
       await axios.post('/api/auth/register', {
-        username: form.username,
-        password: form.password,
+        username: form.username.trim(),
+        password: form.password.trim(),
+        confirm_password: form.confirmPassword.trim(),
         role: form.role,
-        name: `${form.firstName} ${form.lastName}`,
-        email_id: form.email,
-        phone_no: form.phone,
-        department: form.department || form.organization,
+        name: `${form.firstName.trim()} ${form.lastName.trim()}`,
+        organization: form.organization.trim(),
+        email_id: form.email.trim(),
+        phone_no: form.phone.trim(),
+        department: form.department.trim(),
+        district: form.district.trim() || undefined,
+        hospital_id: form.hospitalId ? Number(form.hospitalId) : undefined,
       });
 
       setSuccess(true);
-      setTimeout(() => navigate('/user/login'), 3000);
+      setTimeout(() => navigate('/user/login'), 3500);
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Registration failed. Please try again.');
+      const apiMsg = err.response?.data?.error || 'Registration failed. Please verify fields and try again.';
+      const field = err.response?.data?.field;
+      if (err.response?.status === 409 && (field === 'email_id' || apiMsg.toLowerCase().includes('email'))) {
+        setEmailError(apiMsg);
+        setStep(1);
+      }
+      setError(apiMsg);
     } finally {
       setLoading(false);
     }
@@ -118,272 +157,382 @@ export default function Register() {
 
   if (success) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-screen bg-[#0B0B0D] flex items-center justify-center p-4">
         <motion.div
-          initial={{ opacity: 0, scale: 0.8 }}
+          initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="glass-card p-12 text-center max-w-md w-full mx-4"
+          className="ciphora-card max-w-md w-full p-8 text-center bg-[#19191C] border border-[#343438] rounded-2xl shadow-2xl"
         >
-          <motion.div
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ delay: 0.2, type: 'spring' }}
-            className="w-20 h-20 bg-green-500/20 rounded-full flex items-center justify-center mx-auto mb-6 border border-green-500/30"
-          >
-            <CheckCircle2 className="w-10 h-10 text-green-400" />
-          </motion.div>
-          <h2 className="text-2xl font-bold text-white mb-3">Registration Successful!</h2>
-          <p className="text-slate-400 mb-2">Your account is pending admin approval.</p>
-          <p className="text-slate-500 text-sm">Redirecting to login page...</p>
-          <div className="mt-6 h-1 bg-slate-800 rounded-full overflow-hidden">
-            <motion.div
-              initial={{ width: 0 }}
-              animate={{ width: '100%' }}
-              transition={{ duration: 3 }}
-              className="h-full bg-gradient-to-r from-sky-500 to-cyan-400"
-            />
+          <div className="w-14 h-14 rounded-full bg-[var(--status-done-bg)] border border-[var(--status-done-border)] flex items-center justify-center mx-auto mb-4 text-[var(--gold)]">
+            <CheckCircle2 className="w-8 h-8" />
           </div>
+          <h2 className="text-xl font-bold text-[#F5F5F5] mb-2">Registration Submitted</h2>
+          <p className="text-xs text-[#A3A3A3] mb-4 leading-relaxed">
+            Your account request has been registered in the CIPHORA custody network.
+            It is currently pending administrator verification.
+          </p>
+          <div className="p-3 rounded-lg bg-[#222225] border border-[#343438] text-xs text-[#A3A3A3] mb-6">
+            Username: <strong className="text-[#F5F5F5]">{form.username}</strong> · Role:{' '}
+            <strong className="text-[#F5C542] uppercase">{form.role}</strong>
+          </div>
+          <p className="text-xs text-[#8A8A92]">Redirecting to login portal in 3 seconds...</p>
         </motion.div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 md:p-8 relative overflow-hidden bg-[#050913]">
-      <div className="w-full max-w-[540px] z-10 my-auto">
+    <div className="min-h-screen bg-[#0B0B0D] flex items-center justify-center p-4 md:p-8 font-sans">
+      <div className="w-full max-w-xl my-auto">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
+          className="ciphora-card p-6 sm:p-8 bg-[#19191C] border border-[#343438] rounded-2xl shadow-2xl"
         >
           {/* Header */}
-          <div className="text-center mb-8">
-            <motion.div
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ delay: 0.1, duration: 0.3 }}
-              className="inline-flex p-4 rounded-2xl bg-sky-500/10 border border-sky-500/20 mb-4 animate-pulse-glow"
-            >
-              <Shield className="w-10 h-10 text-sky-400" />
-            </motion.div>
-            <h1 className="text-2xl font-bold text-white">Create Account</h1>
-            <p className="text-slate-400 text-sm mt-1.5">Forensic Security — Request Access</p>
+          <div className="flex flex-col items-center mb-6 text-center">
+            <CiphoraLogo className="w-10 h-12 mb-2" />
+            <h1 className="text-xl font-extrabold text-[#F5F5F5]">
+              Agency Account Registration
+            </h1>
+            <p className="text-xs text-[#A3A3A3] mt-1">
+              Join the CIPHORA Cryptographic Forensic Evidence Integrity Network. Accounts require administrator approval.
+            </p>
           </div>
 
-          {/* Step Indicator */}
-          <div className="flex items-center justify-center gap-2 mb-8">
+          {/* Stepper Header */}
+          <div className="flex items-center justify-between mb-6 px-4">
             {[1, 2, 3].map((s) => (
               <div key={s} className="flex items-center gap-2">
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all duration-300 ${
-                  step === s ? 'bg-sky-500 text-white shadow-lg shadow-sky-500/30' :
-                  step > s ? 'bg-sky-500/20 text-sky-400 border border-sky-500/40' :
-                  'bg-slate-800 text-slate-500 border border-slate-700'
-                }`}>
+                <div
+                  className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
+                    step === s
+                      ? 'bg-[#F5C542] text-black shadow-sm'
+                      : step > s
+                      ? 'bg-[var(--status-done-bg)] text-[var(--gold)] border border-[var(--status-done-border)]'
+                      : 'bg-[#222225] border border-[#343438] text-[#8A8A92]'
+                  }`}
+                >
                   {step > s ? '✓' : s}
                 </div>
-                {s < 3 && (
-                  <div className={`w-12 h-px transition-colors duration-300 ${step > s ? 'bg-sky-500/50' : 'bg-slate-700'}`} />
-                )}
+                <span className={`text-xs font-semibold hidden sm:inline ${step === s ? 'text-[#F5F5F5]' : 'text-[#8A8A92]'}`}>
+                  {s === 1 ? 'Identity' : s === 2 ? 'Agency' : 'Security'}
+                </span>
+                {s < 3 && <div className="w-8 sm:w-16 h-0.5 bg-[#343438] mx-1" />}
               </div>
             ))}
           </div>
 
-          <div className="glass-card p-8 md:p-10">
-            <AnimatePresence mode="wait">
-              {error && (
-                <motion.div
-                  key="error"
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="alert-error flex items-center gap-2 mb-6"
-                >
-                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                  <span className="text-sm">{error}</span>
-                </motion.div>
+          {/* Error Message */}
+          {error && (
+            <div className="mb-4 p-3 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/30 flex items-start gap-2.5 text-xs text-[#EF4444]">
+              <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+              <span className="flex-1 leading-relaxed">{error}</span>
+            </div>
+          )}
+
+          {/* Step 1: Personal Identity */}
+          {step === 1 && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="h-5 flex items-center mb-1.5 text-xs font-semibold text-[#A3A3A3]">First Name <span className="text-[#EF4444] ml-1">*</span></label>
+                  <input
+                    type="text"
+                    value={form.firstName}
+                    onChange={(e) => update('firstName', e.target.value)}
+                    placeholder="Officer"
+                    className="input-field"
+                  />
+                </div>
+                <div>
+                  <label className="h-5 flex items-center mb-1.5 text-xs font-semibold text-[#A3A3A3]">Last Name <span className="text-[#EF4444] ml-1">*</span></label>
+                  <input
+                    type="text"
+                    value={form.lastName}
+                    onChange={(e) => update('lastName', e.target.value)}
+                    placeholder="Smith"
+                    className="input-field"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#A3A3A3] mb-1">Username *</label>
+                <div className="input-icon-wrapper">
+                  <span className="input-icon-left"><User className="w-4 h-4 text-[#8A8A92]" /></span>
+                  <input
+                    type="text"
+                    value={form.username}
+                    onChange={(e) => update('username', e.target.value)}
+                    placeholder="unique_username"
+                    className="input-field input-with-icon-left"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#A3A3A3] mb-1">Official Email *</label>
+                <div className="input-icon-wrapper">
+                  <span className="input-icon-left"><Mail className="w-4 h-4 text-[#8A8A92]" /></span>
+                  <input
+                    type="email"
+                    value={form.email}
+                    onChange={(e) => update('email', e.target.value)}
+                    placeholder="officer@agency.gov"
+                    className={`input-field input-with-icon-left ${emailError ? 'border-[#E5484D] focus:border-[#E5484D]' : ''}`}
+                    aria-invalid={Boolean(emailError)}
+                  />
+                </div>
+                {emailError && (
+                  <p className="mt-1 text-[11px] text-[#E5484D]" role="alert">{emailError}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#A3A3A3] mb-1">Official Phone</label>
+                <div className="input-icon-wrapper">
+                  <span className="input-icon-left"><Phone className="w-4 h-4 text-[#8A8A92]" /></span>
+                  <input
+                    type="tel"
+                    value={form.phone}
+                    onChange={(e) => update('phone', e.target.value)}
+                    placeholder="+1 555-0192"
+                    className="input-field input-with-icon-left"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={nextStep}
+                className="btn-yellow w-full h-11 text-sm mt-3"
+              >
+                <span>Continue to Agency Details</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {/* Step 2: Role & Agency */}
+          {step === 2 && (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#A3A3A3] uppercase tracking-wider mb-2">
+                  Select Agency Role *
+                </label>
+                <div className="space-y-2">
+                  {ROLES.map((r) => {
+                    const isSelected = form.role === r.value;
+                    return (
+                      <div
+                        key={r.value}
+                        onClick={() => update('role', r.value)}
+                        className={`p-3 rounded-xl border cursor-pointer transition-all ${
+                          isSelected
+                            ? 'bg-[#222225] border-[#F5C542] shadow-sm'
+                            : 'bg-[#101012] border-[#343438] hover:border-[#4A4A50]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className={`text-sm font-bold ${isSelected ? 'text-[#F5C542]' : 'text-[#F5F5F5]'}`}>
+                            {r.label}
+                          </span>
+                          <span className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                            isSelected ? 'border-[#F5C542] bg-[#F5C542]' : 'border-[#343438]'
+                          }`}>
+                            {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-black" />}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#A3A3A3] mt-0.5">{r.desc}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#A3A3A3] mb-1">Organisation / Hospital / Station Name *</label>
+                <div className="input-icon-wrapper">
+                  <span className="input-icon-left"><Building2 className="w-4 h-4 text-[#8A8A92]" /></span>
+                  <input
+                    type="text"
+                    value={form.organization}
+                    onChange={(e) => update('organization', e.target.value)}
+                    placeholder="Central Cyber Police Station / General Hospital"
+                    className="input-field input-with-icon-left"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#A3A3A3] mb-1">Department / Unit *</label>
+                  <select
+                    value={form.department}
+                    onChange={(e) => update('department', e.target.value)}
+                    className="input-field text-xs w-full"
+                    required
+                  >
+                    <option value="">-- Select Department --</option>
+                    {departments.map((d) => (
+                      <option key={d.name} value={d.name}>{d.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#A3A3A3] mb-1">Geographical District</label>
+                  <div className="input-icon-wrapper">
+                    <span className="input-icon-left"><Briefcase className="w-4 h-4 text-[#8A8A92]" /></span>
+                    <input
+                      type="text"
+                      value={form.district}
+                      onChange={(e) => update('district', e.target.value)}
+                      placeholder="e.g., Central District"
+                      className="input-field input-with-icon-left"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {(form.role === 'doctor' || form.role === 'lab') && (
+                <div>
+                  <label className="block text-xs font-semibold text-[#A3A3A3] mb-1">
+                    Associated Hospital Facility (Optional — Admin can assign)
+                  </label>
+                  <select
+                    value={form.hospitalId}
+                    onChange={(e) => update('hospitalId', e.target.value)}
+                    className="input-field text-xs w-full"
+                  >
+                    <option value="">-- Select Hospital (or assign later by Admin) --</option>
+                    {hospitals.map((h) => (
+                      <option key={h.hospital_id} value={String(h.hospital_id)}>
+                        {h.name}{h.district && h.district !== 'N/A' ? ` (${h.district})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               )}
-            </AnimatePresence>
 
-            <form onSubmit={step === 3 ? handleSubmit : (e) => { e.preventDefault(); nextStep(); }}>
-              <AnimatePresence mode="wait">
-                {/* Step 1: Personal Info */}
-                {step === 1 && (
-                  <motion.div key="step1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-4">
-                    <h3 className="text-white font-semibold mb-4">Personal Information</h3>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-sm font-medium text-slate-400 mb-1.5">First Name <span className="text-red-400">*</span></label>
-                        <div className="input-icon-wrapper">
-                          <User className="input-icon-left w-[16px] h-[16px]" />
-                          <input type="text" value={form.firstName} onChange={e => update('firstName', e.target.value)}
-                            className="input-field input-with-icon-left rounded-xl text-sm"
-                            placeholder="First name" />
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium text-slate-400 mb-1.5">Last Name <span className="text-red-400">*</span></label>
-                        <input type="text" value={form.lastName} onChange={e => update('lastName', e.target.value)}
-                          className="input-field rounded-xl text-sm"
-                          placeholder="Last name" />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-400 mb-1.5">Username <span className="text-red-400">*</span></label>
-                      <div className="input-icon-wrapper">
-                        <span className="input-icon-left text-slate-500 text-sm font-bold">@</span>
-                        <input type="text" value={form.username} onChange={e => update('username', e.target.value)}
-                          className="input-field input-with-icon-left rounded-xl text-sm"
-                          placeholder="Enter Username" />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-400 mb-1.5">Email Address <span className="text-red-400">*</span></label>
-                      <div className="input-icon-wrapper">
-                        <Mail className="input-icon-left w-[16px] h-[16px]" />
-                        <input type="email" value={form.email} onChange={e => update('email', e.target.value)}
-                          className="input-field input-with-icon-left rounded-xl text-sm"
-                          placeholder="you@organization.com" />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-400 mb-1.5">Phone Number</label>
-                      <div className="input-icon-wrapper">
-                        <Phone className="input-icon-left w-[16px] h-[16px]" />
-                        <input type="tel" value={form.phone} onChange={e => update('phone', e.target.value)}
-                          className="input-field input-with-icon-left rounded-xl text-sm"
-                          placeholder="+91 9876543210" />
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
+              <div className="flex items-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="btn-dark w-1/3 h-11 text-xs"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={nextStep}
+                  className="btn-yellow flex-1 h-11 text-sm"
+                >
+                  <span>Continue to Password</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
 
-                {/* Step 2: Role & Organization */}
-                {step === 2 && (
-                  <motion.div key="step2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-4">
-                    <h3 className="text-white font-semibold mb-4">Role & Organization</h3>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-400 mb-3">Select Role <span className="text-red-400">*</span></label>
-                      <div className="grid grid-cols-2 gap-3">
-                        {ROLES.map(r => (
-                          <button key={r.value} type="button" onClick={() => update('role', r.value)}
-                            className={`p-3 rounded-xl border text-left transition-all duration-200 ${
-                              form.role === r.value
-                                ? 'border-sky-500/60 bg-sky-500/10 text-sky-300'
-                                : 'border-slate-700 bg-slate-800/50 text-slate-400 hover:border-slate-600'
-                            }`}>
-                            <div className="text-xl mb-1">{r.icon}</div>
-                            <div className="text-sm font-medium">{r.label}</div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-400 mb-1.5">Organization / Station Name <span className="text-red-400">*</span></label>
-                      <div className="input-icon-wrapper">
-                        <Building2 className="input-icon-left w-[16px] h-[16px]" />
-                        <input type="text" value={form.organization} onChange={e => update('organization', e.target.value)}
-                          className="input-field input-with-icon-left rounded-xl text-sm"
-                          placeholder="Your organization name" />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-400 mb-1.5">Department</label>
-                      <div className="input-icon-wrapper">
-                        <Briefcase className="input-icon-left w-[16px] h-[16px]" />
-                        <input type="text" value={form.department} onChange={e => update('department', e.target.value)}
-                          className="input-field input-with-icon-left rounded-xl text-sm"
-                          placeholder="e.g. Forensics, Pathology" />
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-
-                {/* Step 3: Password */}
-                {step === 3 && (
-                  <motion.div key="step3" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-4">
-                    <h3 className="text-white font-semibold mb-4">Set Password</h3>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-400 mb-1.5">Password <span className="text-red-400">*</span></label>
-                      <div className="input-icon-wrapper">
-                        <Lock className="input-icon-left w-[16px] h-[16px]" />
-                        <input type={showPassword ? 'text' : 'password'} value={form.password}
-                          onChange={e => update('password', e.target.value)}
-                          className="input-field input-with-icon-left input-with-icon-right rounded-xl text-sm"
-                          placeholder="Enter Password" />
-                        <button type="button" onClick={() => setShowPassword(!showPassword)}
-                          className="input-icon-right">
-                          {showPassword ? <EyeOff className="w-[16px] h-[16px]" /> : <Eye className="w-[16px] h-[16px]" />}
-                        </button>
-                      </div>
-                      {form.password && (
-                        <div className="mt-2 flex gap-1">
-                          {[1,2,3,4].map(i => (
-                            <div key={i} className={`h-1 flex-1 rounded-full transition-colors ${
-                              form.password.length >= i * 2 + 2
-                                ? i <= 1 ? 'bg-red-500' : i <= 2 ? 'bg-yellow-500' : i <= 3 ? 'bg-blue-500' : 'bg-green-500'
-                                : 'bg-slate-700'
-                            }`} />
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-400 mb-1.5">Confirm Password <span className="text-red-400">*</span></label>
-                      <div className="input-icon-wrapper">
-                        <Lock className="input-icon-left w-[16px] h-[16px]" />
-                        <input type={showConfirmPassword ? 'text' : 'password'} value={form.confirmPassword}
-                          onChange={e => update('confirmPassword', e.target.value)}
-                          className="input-field input-with-icon-left input-with-icon-right rounded-xl text-sm"
-                          placeholder="Confirm Password" />
-                        <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                          className="input-icon-right">
-                          {showConfirmPassword ? <EyeOff className="w-[16px] h-[16px]" /> : <Eye className="w-[16px] h-[16px]" />}
-                        </button>
-                      </div>
-                      {form.confirmPassword && form.password !== form.confirmPassword && (
-                        <p className="text-red-400 text-xs mt-1">Passwords do not match</p>
-                      )}
-                    </div>
-                    <div className="glass rounded-xl p-4 text-sm text-slate-400">
-                      <p className="font-medium text-slate-300 mb-2">Review your details:</p>
-                      <p>Name: <span className="text-white">{form.firstName} {form.lastName}</span></p>
-                      <p>Username: <span className="text-white">@{form.username}</span></p>
-                      <p>Role: <span className="text-sky-400">{ROLES.find(r => r.value === form.role)?.label}</span></p>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              <div className="flex items-center justify-between mt-8">
-                {step > 1 ? (
-                  <button type="button" onClick={() => setStep(prev => prev - 1)} className="btn-secondary">
-                    Back
+          {/* Step 3: Password & Confirmation */}
+          {step === 3 && (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#A3A3A3] mb-1">Password * (Min 8 characters)</label>
+                <div className="input-icon-wrapper">
+                  <span className="input-icon-left"><Lock className="w-4 h-4 text-[#8A8A92]" /></span>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={form.password}
+                    onChange={(e) => update('password', e.target.value)}
+                    placeholder="••••••••"
+                    className="input-field input-with-icon-left input-with-icon-right"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="input-icon-right"
+                    tabIndex={-1}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
-                ) : (
-                  <Link to="/admin/login" className="text-sm text-slate-500 hover:text-slate-300 transition-colors">
-                    ← Back to Login
-                  </Link>
-                )}
+                </div>
+              </div>
 
-                <motion.button
-                  whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+              <div>
+                <label className="block text-xs font-semibold text-[#A3A3A3] mb-1">Confirm Password *</label>
+                <div className="input-icon-wrapper">
+                  <span className="input-icon-left"><Lock className="w-4 h-4 text-[#8A8A92]" /></span>
+                  <input
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    value={form.confirmPassword}
+                    onChange={(e) => update('confirmPassword', e.target.value)}
+                    placeholder="Re-enter password to confirm"
+                    className="input-field input-with-icon-left input-with-icon-right"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    className="input-icon-right"
+                    tabIndex={-1}
+                  >
+                    {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <PasswordStrengthGuide
+                password={form.password}
+                confirmPassword={form.confirmPassword}
+                showConfirmCheck
+              />
+
+              <div className="p-3 rounded-lg bg-[#222225] border border-[#343438] text-xs text-[#A3A3A3] space-y-1">
+                <p className="font-semibold text-[#F5F5F5]">Security Notice:</p>
+                <p>New account requests must be verified and approved by the System Administrator before custody access is authorized.</p>
+              </div>
+
+              <div className="flex items-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  className="btn-dark w-1/3 h-11 text-xs"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back</span>
+                </button>
+                <button
                   type="submit"
                   disabled={loading}
-                  className="btn-primary"
+                  className="btn-yellow flex-1 h-11 text-sm"
                 >
-                  {loading ? <Loader2 className="animate-spin w-4 h-4" /> :
-                    step < 3 ? <><span>Continue</span><ChevronRight className="w-4 h-4" /></> :
-                    'Create Account'
-                  }
-                </motion.button>
+                  {loading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Submitting Registration...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Register Account</span>
+                    </>
+                  )}
+                </button>
               </div>
             </form>
-          </div>
+          )}
 
-          <p className="text-center text-sm text-slate-500 mt-6">
-            Already have an account?{' '}
-            <Link to="/user/login" className="text-sky-400 hover:text-sky-300 font-medium transition-colors">Sign In</Link>
-          </p>
+          {/* Footer */}
+          <div className="mt-6 pt-4 border-t border-[#343438] text-center">
+            <p className="text-xs text-[#A3A3A3]">
+              Already have an authorized account?{' '}
+              <Link to="/user/login" className="text-[#F5C542] font-semibold hover:underline">
+                Sign In
+              </Link>
+            </p>
+          </div>
         </motion.div>
       </div>
     </div>

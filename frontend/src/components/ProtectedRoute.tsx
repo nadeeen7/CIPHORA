@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { clearAuthSession, getAuthToken, getAuthTokenRole, getAuthUser } from '../utils/auth';
 
 const ROLE_DASHBOARD: Record<string, string> = {
   admin: '/admin/dashboard',
@@ -17,58 +18,31 @@ interface ProtectedRouteProps {
 export default function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
   const navigate = useNavigate();
 
-  useEffect(() => {
-    const token = localStorage.getItem('token');
-    const userStr = localStorage.getItem('user');
+  const token = getAuthToken();
+  const user = getAuthUser();
+  const tokenRole = getAuthTokenRole(token);
+  const roleConsistent = !tokenRole || !user?.role || tokenRole === user.role.trim().toLowerCase();
+  const effectiveRole = tokenRole || user?.role?.trim().toLowerCase() || '';
 
-    if (!token || !userStr) {
-      navigate('/admin/login');
+  useEffect(() => {
+    const isUserRoute = allowedRoles.some(r => ['police', 'hospital', 'lab', 'doctor'].includes(r));
+    const targetLogin = isUserRoute ? '/user/login' : '/admin/login';
+
+    if (!token || !user || !roleConsistent || !effectiveRole) {
+      clearAuthSession();
+      navigate(targetLogin, { replace: true });
       return;
     }
 
-    try {
-      const user = JSON.parse(userStr);
-      if (!allowedRoles.includes(user.role)) {
-        // Redirect to their own dashboard
-        const dest = ROLE_DASHBOARD[user.role] || '/admin/login';
-        navigate(dest);
-      }
-    } catch {
-      navigate('/admin/login');
+    if (!allowedRoles.includes(effectiveRole)) {
+      // Redirect user strictly to their verified role dashboard
+      const dest = ROLE_DASHBOARD[effectiveRole] || targetLogin;
+      navigate(dest, { replace: true });
     }
-  }, [navigate, allowedRoles]);
+  }, [navigate, allowedRoles, token, user, roleConsistent, effectiveRole]);
 
-  const token = localStorage.getItem('token');
-  const userStr = localStorage.getItem('user');
-
-  if (!token || !userStr) return null;
-
-  try {
-    const user = JSON.parse(userStr);
-    if (!allowedRoles.includes(user.role)) return null;
-  } catch {
-    return null;
-  }
+  if (!token || !user || !roleConsistent || !effectiveRole) return null;
+  if (!allowedRoles.includes(effectiveRole)) return null;
 
   return <>{children}</>;
-}
-
-export function useCurrentUser() {
-  const navigate = useNavigate();
-  let token: string | null = null;
-  let user: { username: string; role: string } | null = null;
-
-  try {
-    token = localStorage.getItem('token');
-    const userStr = localStorage.getItem('user');
-    if (userStr) user = JSON.parse(userStr);
-  } catch { /* ignore */ }
-
-  const logout = () => {
-    localStorage.clear();
-    sessionStorage.clear();
-    navigate('/admin/login');
-  };
-
-  return { token, user, logout };
 }

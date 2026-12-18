@@ -4,23 +4,55 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
+.pytest_cache/
+.coverage
+htmlcov/
 
-# Environment
+# Environment (never commit secrets; keep template only)
 .env
+.env.*
+!.env.example
 
-# React
+# Node & Frontend Build Outputs
+node_modules/
 frontend/node_modules/
 frontend/dist/
+dist/
+playwright-report/
 
-# VS Code
+# IDE & OS
 .vscode/
-
-# OS
 .DS_Store
 Thumbs.db
 
-# Truffle / build artifacts
-build/contracts/
+# Truffle / Compiled ABI (keep Forensic.json required by backend & adapter)
+build/contracts/*
+!build/contracts/Forensic.json
 
-# Uploads
+# Runtime Uploads, Evidence & Generated Dossiers
 app/static/uploads/
+
+# Database Backups, Dumps & Runtime SQLite Files
+backups/
+*.dump
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.db
+
+# Cryptographic Signing Keys & Private Certificates
+keys/
+*.key
+*.pem
+
+# Logs & Temporary Files
+*.log
+*.tmp
+*.bak
+
+# Legacy / Dev Scripts & Outdated PDFs (excluded from Git; preserved locally)
+scripts/check_admin.py
+fix_hash.py
+update_db.py
+schema.sql
+doc/*.pdf

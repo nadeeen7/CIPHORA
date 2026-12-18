@@ -1,0 +1,54 @@
+# CIPHORA Cross-Jurisdictional Federation Agency Registry
+# Every Trace Matters.
+#
+# Declarative registry of accredited external forensic agencies, courts, and federal bureaus.
+# Zero database migration required; ensures strict jurisdictional isolation and mutual authentication.
+
+agencies:
+  AGY-FED-FBI-001:
+    agency_name: "Federal Bureau of Investigation — Forensic Lab"
+    jurisdiction: "Federal"
+    status: "ACTIVE"
+    endpoint_url: "https://fbi-lab.gov.fake/api/ciphora/federation"
+    # RFC 8032 Ed25519 Public Key (32 raw bytes in 64-hex format)
+    public_key_hex: "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+    public_key_fingerprint: "207a980182b10ab7"
+    allowed_operations:
+      - "evidence_request"
+      - "evidence_transfer"
+      - "remote_audit"
+      - "batch_notarization"
+
+  AGY-STATE-POLICE-002:
+    agency_name: "State Police Criminal Investigation Division"
+    jurisdiction: "State"
+    status: "ACTIVE"
+    endpoint_url: "https://statepolice.gov.fake/api/federation"
+    public_key_hex: "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"
+    public_key_fingerprint: "a9b70aa74d1b7ebc"
+    allowed_operations:
+      - "evidence_request"
+      - "evidence_transfer"
+      - "remote_audit"
+
+  AGY-METRO-ME-003:
+    agency_name: "County Medical Examiner Forensic Pathology"
+    jurisdiction: "County"
+    status: "ACTIVE"
+    endpoint_url: "https://county-me.gov.fake/api/federation"
+    public_key_hex: "fc51cd8e6218a1a38da47ed00230f059cb8fa3ee66e2838f187095021e10341a"
+    public_key_fingerprint: "8da47ed00230f059"
+    allowed_operations:
+      - "evidence_request"
+      - "remote_audit"
+
+  AGY-INTERPOL-004:
+    agency_name: "INTERPOL Digital Forensics Cell"
+    jurisdiction: "International"
+    status: "SUSPENDED"
+    endpoint_url: "https://interpol.int.fake/api/ciphora"
+    public_key_hex: "10b80f900a6e031f0cf2f74154497e7f607d7301c233c467ee7452d27ef242f2"
+    public_key_fingerprint: "0cf2f74154497e7f"
+    allowed_operations:
+      - "remote_audit"
+
